@@ -122,6 +122,21 @@ textarea {
   border-radius: 8px;
   font: inherit;
 }
+select {
+  appearance: none;
+  min-height: 42px;
+  padding-right: 40px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #a8b6c8 50%),
+    linear-gradient(135deg, #a8b6c8 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
 textarea {
   resize: vertical;
 }
@@ -149,15 +164,40 @@ input[type='color'] {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-button {
+button,
+.primary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  max-width: 100%;
   background: #52d6a0;
   color: #10251d;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 8px;
-  padding: 11px 14px;
-  font-weight: 750;
+  padding: 9px 14px;
+  font:
+    750 13px/1.4 system-ui,
+    sans-serif;
+  text-align: center;
   cursor: pointer;
   margin: 8px 5px 0 0;
+}
+.button-row,
+#repoAccessOptions .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.button-row > *,
+#repoAccessOptions .actions > * {
+  margin: 0;
+}
+:where(button, .primary-link, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #75e8b7;
+  outline-offset: 3px;
 }
 button.secondary {
   background: #263449;
@@ -258,6 +298,35 @@ details {
   margin-top: 16px;
   font-size: 13px;
 }
+summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  summary::before {
+    transition: none;
+  }
+}
 [hidden] {
   display: none !important;
 }
@@ -312,8 +381,7 @@ details {
   overflow-wrap: anywhere;
 }
 button.compact {
-  font-size: 12px;
-  padding: 5px 8px;
+  font-size: 13px;
 }
 
 /* Legal pages share the wizard's typography and palette. */
@@ -405,17 +473,75 @@ main.legal {
     flex-basis: 100%;
   }
 }
-
-.primary-link {
-  display: inline-block;
-  background: #52d6a0;
-  color: #10251d;
-  border-radius: 8px;
-  padding: 11px 14px;
-  font-weight: 750;
-  margin: 8px 5px 0 0;
+.repo-picker {
+  position: relative;
 }
-.primary-link:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
+button.repo-trigger {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  background: #101722;
+  border-color: #3a4656;
+  color: #f1f5f9;
+  font-weight: 650;
+  text-align: left;
+}
+.repo-trigger span:first-child {
+  overflow-wrap: anywhere;
+}
+.repo-chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid #a8b6c8;
+  border-bottom: 1.5px solid #a8b6c8;
+  transform: rotate(45deg);
+  flex: none;
+  margin: -4px 4px 0 0;
+}
+.repo-trigger[aria-expanded='true'] .repo-chevron {
+  transform: rotate(225deg);
+  margin-top: 4px;
+}
+.repo-popup {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 10px;
+  border: 1px solid #3a4656;
+  border-radius: 10px;
+  background: #18202d;
+  box-shadow: 0 12px 28px #0009;
+}
+.repo-search-label {
+  margin: 0;
+}
+.repo-options {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+button.repo-option {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: #f1f5f9;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.repo-option:hover,
+button.repo-option:focus-visible,
+button.repo-option[aria-selected='true'] {
+  background: #263449;
+}
+.repo-popup .small {
+  margin: 10px 2px 2px;
 }

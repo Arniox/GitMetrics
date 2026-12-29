@@ -394,3 +394,41 @@ test('disconnect calls the session endpoint and clears the local draft', async (
   assert.equal(page.requests.at(-1), '/api/disconnect');
   assert.equal(page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'), null);
 });
+
+test('repository popup searches inside dropdown and supports keyboard selection and escape', async (t) => {
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'x' },
+    null,
+    false,
+    {
+      repos: [
+        { name: 'Zed/one', branch: 'main' },
+        { name: 'Alpha/two', branch: 'main' },
+      ],
+    },
+  );
+  const { $, input, window } = page;
+  assert.equal($('repoPopup').hidden, true);
+  $('repoTrigger').click();
+  assert.equal($('repoPopup').hidden, false);
+  assert.equal($('repoTrigger').getAttribute('aria-expanded'), 'true');
+  assert.equal(window.document.activeElement, $('repoSearch'));
+  input($('repoSearch'), 'TWO');
+  assert.equal($('repoOptions').querySelectorAll('button').length, 1);
+  $('repoSearch').dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+  );
+  assert.equal(window.document.activeElement.textContent, 'Alpha/two');
+  window.document.activeElement.click();
+  await tick();
+  assert.equal($('repoSelect').value, 'Alpha/two');
+  assert.equal($('repoTriggerText').textContent, 'Alpha/two');
+  assert.equal($('repoPopup').hidden, true);
+  $('repoTrigger').click();
+  $('repoSearch').dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  assert.equal($('repoPopup').hidden, true);
+  assert.equal(window.document.activeElement, $('repoTrigger'));
+});

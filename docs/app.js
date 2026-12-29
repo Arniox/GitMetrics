@@ -155,6 +155,7 @@ function updateSteps() {
     $('github').disabled = true;
     $('githubDisconnect').disabled = true;
     $('repoSelect').disabled = true;
+    $('repoTrigger').disabled = true;
     $('refreshRepos').disabled = true;
   }
   $('discordHint').textContent = session?.discord
@@ -479,17 +480,78 @@ function renderRepoOptions() {
   for (const r of displayed)
     $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
   if (selectedRepo) $('repoSelect').value = selectedRepo.name;
+  const options = $('repoOptions');
+  options.replaceChildren();
+  for (const repo of matching) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'repo-option';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', String(repo.name === selected));
+    option.textContent = repo.name + (repo.private ? ' (private)' : '');
+    option.onclick = () => {
+      $('repoSelect').value = repo.name;
+      $('repoSelect').dispatchEvent(new Event('change', { bubbles: true }));
+      closeRepoPopup();
+      $('repoTrigger').focus();
+    };
+    options.append(option);
+  }
+  $('repoEmpty').hidden = matching.length !== 0;
+  $('repoTriggerText').textContent = selectedRepo ? selectedRepo.name : 'Choose repository';
   $('repoHint').textContent = !accessibleRepos.length
     ? 'No repositories available yet. Open Manage repository access below to choose repositories on GitHub.'
     : matching.length
       ? `${matching.length} ${matching.length === 1 ? 'repository' : 'repositories'} available.`
       : 'No repositories match your search.';
 }
+function closeRepoPopup() {
+  $('repoPopup').hidden = true;
+  $('repoTrigger').setAttribute('aria-expanded', 'false');
+}
+$('repoTrigger').onclick = () => {
+  if (!$('repoPopup').hidden) {
+    closeRepoPopup();
+    return;
+  }
+  $('repoPopup').hidden = false;
+  $('repoTrigger').setAttribute('aria-expanded', 'true');
+  $('repoSearch').value = '';
+  renderRepoOptions();
+  $('repoSearch').focus();
+};
+$('repoPicker').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('repoPopup').hidden) {
+    event.preventDefault();
+    closeRepoPopup();
+    $('repoTrigger').focus();
+  } else if (event.key === 'ArrowDown' && event.target === $('repoSearch')) {
+    const first = $('repoOptions').querySelector('button');
+    if (first) {
+      event.preventDefault();
+      first.focus();
+    }
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const options = [...$('repoOptions').querySelectorAll('button')];
+    const index = options.indexOf(document.activeElement);
+    if (index >= 0) {
+      event.preventDefault();
+      options[
+        Math.max(0, Math.min(options.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))
+      ].focus();
+    }
+  }
+});
+document.addEventListener('click', (event) => {
+  if (!$('repoPicker').contains(event.target)) closeRepoPopup();
+});
 $('repoSearch').addEventListener('input', renderRepoOptions);
 async function loadRepos() {
   if (repoLoadInProgress) return;
   repoLoadInProgress = true;
   $('repoSelect').disabled = true;
+  $('repoTrigger').disabled = true;
+  closeRepoPopup();
   $('repoHint').textContent = 'Loading authorized repositories…';
   try {
     accessibleRepos = (await request('/api/repos'))
@@ -499,6 +561,7 @@ async function loadRepos() {
       );
     renderRepoOptions();
     $('repoSelect').disabled = !accessibleRepos.length;
+    $('repoTrigger').disabled = !accessibleRepos.length;
     $('repoAccessOptions').hidden = !session?.appInstallUrl;
     $('repoAccessOptions').open = accessibleRepos.length === 0;
     if (accessibleRepos.some((r) => r.name === wantedRepo)) {
@@ -520,6 +583,7 @@ async function loadRepos() {
 $('repoSelect').onchange = () => {
   wantedRepo = $('repoSelect').value;
   wantedBranches = null;
+  renderRepoOptions();
   loadBranches(wantedRepo);
 };
 $('branchFilter').addEventListener('input', () => {
@@ -743,6 +807,7 @@ $('install').onclick = async () => {
     if (!installationComplete && session?.oauth) {
       $('github').disabled = false;
       $('repoSelect').disabled = !accessibleRepos.length;
+      $('repoTrigger').disabled = !accessibleRepos.length;
       $('repoAccessOptions').hidden = !session?.appInstallUrl;
       $('repoAccessOptions').open = accessibleRepos.length === 0;
       $('refreshRepos').disabled = false;

@@ -70,18 +70,47 @@
                 </details>
               </div>
               <div id="repoStep" hidden>
-                <label
-                  >Search repositories<input
-                    id="repoSearch"
-                    type="search"
-                    placeholder="Search by owner or repository"
-                    autocomplete="off"
-                /></label>
-                <label
-                  >Repository<select id="repoSelect" disabled>
+                <label id="repoLabel">Repository</label>
+                <div class="repo-picker" id="repoPicker">
+                  <button
+                    type="button"
+                    class="repo-trigger"
+                    id="repoTrigger"
+                    aria-labelledby="repoLabel repoTriggerText"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                    aria-controls="repoPopup"
+                    disabled
+                  >
+                    <span id="repoTriggerText">Choose repository</span
+                    ><span class="repo-chevron" aria-hidden="true"></span>
+                  </button>
+                  <div
+                    class="repo-popup"
+                    id="repoPopup"
+                    role="dialog"
+                    aria-label="Choose a repository"
+                    hidden
+                  >
+                    <label class="repo-search-label" for="repoSearch">Search repositories</label>
+                    <input
+                      id="repoSearch"
+                      type="search"
+                      placeholder="Search by owner or repository"
+                      autocomplete="off"
+                    />
+                    <div
+                      id="repoOptions"
+                      class="repo-options"
+                      role="listbox"
+                      aria-label="Repositories"
+                    ></div>
+                    <p id="repoEmpty" class="small" hidden>No repositories match your search.</p>
+                  </div>
+                  <select id="repoSelect" aria-hidden="true" tabindex="-1" hidden disabled>
                     <option value="">Choose repository</option>
-                  </select></label
-                >
+                  </select>
+                </div>
                 <p class="small" id="repoHint" role="status">Loading repositories…</p>
                 <details id="repoAccessOptions" hidden>
                   <summary>Manage repository access</summary>
@@ -251,9 +280,13 @@
               <span class="step">4</span>
               <h2>Install your dashboard</h2>
             </div>
-            <button type="button" id="install" disabled hidden>Install automatically</button
-            ><button type="button" class="secondary" id="download" hidden>Download workflow</button
-            ><button type="button" class="secondary" id="copy">Copy configuration</button>
+            <div class="button-row">
+              <button type="button" id="install" disabled hidden>Install automatically</button>
+              <button type="button" class="secondary" id="download" hidden>
+                Download workflow
+              </button>
+              <button type="button" class="secondary" id="copy">Copy configuration</button>
+            </div>
             <p id="result" role="status"></p>
             <details id="manualInstructions" hidden>
               <summary>Manual installation / multiple repositories</summary>
