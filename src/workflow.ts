@@ -1,4 +1,4 @@
-import { validate, type Config } from './core.js';
+import { validate, type Config } from './config.js';
 export function workflow(
   config: Config,
   ids: Record<string, string>,

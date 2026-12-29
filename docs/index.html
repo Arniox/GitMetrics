@@ -28,14 +28,20 @@
               <h2>Connect your accounts</h2>
             </div>
             <p id="status" role="status">Checking setup service…</p>
+            <p><a id="hostedSetup" hidden>Open hosted automatic setup</a></p>
+            <p>
+              <a id="installApp" target="_blank" rel="noopener noreferrer" hidden
+                >Authorize selected GitHub repositories</a
+              >
+            </p>
             <div class="actions">
               <button type="button" id="github" disabled>Connect GitHub</button
               ><button type="button" id="discord" disabled>Connect Discord</button>
             </div>
             <p class="small">
-              Automatic setup uses GitHub repository and workflow access and Discord's channel
-              picker. Credentials stay on the setup server for a short session. For local OAuth
-              setup, <a href="http://localhost:8787">open the locally running wizard</a>.
+              Automatic setup uses access to selected GitHub repositories and Discord’s native
+              channel picker. Credentials are held only for the setup session. You can also download
+              a workflow and install it manually.
             </p>
             <label
               >Repository names <span>comma separated for manual multi-repo setup</span

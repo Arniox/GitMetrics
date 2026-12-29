@@ -1,0 +1,55 @@
+# Hosted GitMetrics setup
+
+Cloudflare Workers serves the setup wizard and OAuth endpoints on the same HTTPS origin. D1 stores short-lived AES-GCM encrypted setup sessions, rate counters and installation locks. The database is not needed by the installed GitHub Action. Deploy using the Free plan within its usage limits.
+
+## Deploy a new Worker
+
+From the repository root, using Node 22+ and Wrangler:
+
+```sh
+cd worker
+npm ci
+npx wrangler login
+npx wrangler d1 create gitmetrics-sessions
+```
+
+Copy `wrangler.example.jsonc` to `wrangler.jsonc` and replace the database ID placeholder with the new database's ID. Do not reuse an unrelated database. If Wrangler offers to change project files, decline and use the example configuration.
+
+```sh
+npx wrangler d1 migrations apply gitmetrics-sessions --remote --config wrangler.jsonc
+npx wrangler deploy --config wrangler.jsonc
+```
+
+Record the resulting HTTPS Worker origin, e.g. `https://gitmetrics-setup.example.workers.dev`. GET `/health` should return `{"ok":true,"oauthConfigured":false}` until credentials are configured.
+
+## Register the apps
+
+Create a public [GitHub App](https://github.com/settings/apps/new). Use the Worker HTTPS origin for its homepage, and `<origin>/oauth/github/callback` as the user authorization callback. Disable webhook delivery (not used), leave request user authorization during installation unchecked, keep user token expiration enabled, and allow installation on any account. Set repository permissions: Contents read/write, Workflows read/write, Secrets read/write (Metadata read is automatic). No organization or account permissions are needed. Do not create or upload a private key: the service uses the signed-in user's access token. Install the app only on selected repositories. Note the app slug, client ID and generate a client secret.
+
+Create a [Discord application](https://discord.com/developers/applications) and add `<origin>/oauth/discord/callback` under OAuth2 redirects. Note its client ID and client secret. The Worker requests only `webhook.incoming`; no bot token is needed.
+
+Store these values through Wrangler prompts (never commit actual values):
+
+```sh
+npx wrangler secret put PUBLIC_URL
+npx wrangler secret put GITHUB_APP_SLUG
+npx wrangler secret put GITHUB_CLIENT_ID
+npx wrangler secret put GITHUB_CLIENT_SECRET
+npx wrangler secret put DISCORD_CLIENT_ID
+npx wrangler secret put DISCORD_CLIENT_SECRET
+npx wrangler secret put SESSION_KEY
+```
+
+For SESSION_KEY use 32 cryptographically random bytes encoded as 64 hex characters (e.g. generate by running `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` privately, never share the output). Rotating this value invalidates outstanding sessions. PUBLIC_URL is the HTTPS origin only, with no path.
+
+Confirm `/health` now reports `oauthConfigured:true` (configuration presence only). Test installation with a disposable repository and private Discord channel. Verify that the workflow runs and edits the same message, that secrets never appear in logs, and that a duplicate install does not overwrite an existing workflow. The hosted flow requires real provider testing and review before public launch.
+
+After testing, edit `docs/hosted.json` with the exact HTTPS Worker URL (trailing slash optional) and commit to main; Pages will expose the hosted setup link. Redeploy the Worker if updating the served wizard files.
+
+## Tests
+
+From the repository root: `npm ci --ignore-scripts`, then `cd worker && npm ci && npm run check && npm test`. The cryptography tests verify encrypted state, PKCE and compatibility with libsodium sealed boxes. They do not exercise real OAuth accounts. Cloudflare's free limits and upstream limits apply; monitor usage. Expired sessions are rejected immediately and cleaned hourly.
+
+## Legacy local Node server
+
+For local development only, create a separate GitHub OAuth App and Discord app with callbacks at `http://localhost:8787/oauth/github/callback` and `http://localhost:8787/oauth/discord/callback`. In a git-ignored root `.env`, set `PUBLIC_URL=http://localhost:8787`, `HOST=127.0.0.1`, `PORT=8787`, and the four provider client ID/secret variables listed above. Run `npm ci --ignore-scripts`, `npm run build`, and `node --env-file=.env dist/src/server.js` from the root. This legacy server uses broad OAuth scopes and is not intended for public deployment.

@@ -1,0 +1,21 @@
+{
+  "name": "gitmetrics-worker",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "blakejs": "1.2.1",
+    "tweetnacl": "1.0.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261225.1",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3",
+    "wrangler": "4.177.0"
+  }
+}

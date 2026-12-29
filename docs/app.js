@@ -199,13 +199,17 @@ async function connect() {
   try {
     session = await request('/api/status');
     if (!session.oauth) throw Error('OAuth not configured');
+    if (session.appInstallUrl) {
+      $('installApp').href = session.appInstallUrl;
+      $('installApp').hidden = false;
+    }
     $('status').textContent =
       'GitHub: ' +
       (session.github ? 'connected' : 'not connected') +
       ' · Discord: ' +
       (session.discord ? 'channel selected' : 'not connected');
     for (const key of ['github', 'discord']) {
-      $(key).disabled = false;
+      $(key).disabled = key === 'discord' && (!session.github || session.discord);
       $(key).onclick = () =>
         location.assign('/oauth/' + key + '/start?csrf=' + encodeURIComponent(session.csrf));
       $(key).textContent = session[key] ? 'Reconnect ' + key : 'Connect ' + key;
@@ -214,7 +218,10 @@ async function connect() {
       const repos = await request('/api/repos');
       $('repoSelect').hidden = false;
       const opt = new Option('Choose repository', '');
-      $('repoSelect').append(opt);
+      $('repoSelect').replaceChildren(opt);
+      if (!repos.length && session.appInstallUrl)
+        $('status').textContent +=
+          ' · Authorize selected repositories first, then reload this page.';
       for (const r of repos)
         $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
       $('repoSelect').onchange = () => {
@@ -222,9 +229,31 @@ async function connect() {
         preview();
       };
     }
-  } catch {
-    $('status').textContent =
-      'Manual setup available. Account connection requires the optional OAuth setup server (see README).';
+  } catch (e) {
+    $('status').textContent = session?.oauth
+      ? 'Could not load repositories: ' + e.message
+      : 'Manual setup available. Hosted connections require the configured setup service.';
+    try {
+      const hosted = await fetch('./hosted.json').then((r) => r.json());
+      const u = new URL(hosted.url);
+      if (
+        u.protocol === 'https:' &&
+        u.hostname.endsWith('.workers.dev') &&
+        u.pathname === '/' &&
+        !u.username &&
+        !u.password &&
+        !u.search &&
+        !u.hash &&
+        u.origin !== location.origin
+      ) {
+        $('hostedSetup').href = u.href;
+        $('hostedSetup').hidden = false;
+        $('status').textContent =
+          'Connect your accounts on the hosted setup service, or continue manually here.';
+      }
+    } catch {
+      /* Manual setup remains available. */
+    }
   }
   preview();
 }
