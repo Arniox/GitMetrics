@@ -527,6 +527,16 @@ export default {
         );
       }
       if (!s) return fail('Session expired; reload setup');
+      const oauthRoute = /^\/oauth\/(github|discord)\/(start|callback)$/.exec(path);
+      if (oauthRoute && r.method === 'GET') {
+        await rate(e, r, 'oauth', 20);
+        const kind = oauthRoute[1] as 'github' | 'discord';
+        if (oauthRoute[2] === 'start') {
+          if (u.searchParams.get('csrf') !== s.data.csrf) return fail('Invalid session');
+          return await oauthStart(e, s, kind);
+        }
+        return await oauthCallback(e, s, u, kind);
+      }
       if (path === '/api/repos' && r.method === 'GET') {
         if (!s.data.github) return fail('Connect GitHub first');
         await rate(e, r, 'repos', 15);
@@ -552,63 +562,15 @@ export default {
           );
           branches.push(...items.map((item) => item.name));
           if (items.length < 100) break;
-          if (branches.length > 1000) break;
+          if (page === 10) return fail('Repository has at least 1000 branches; use manual setup');
         }
-        return json(branches);
-      }
-      if (path === '/api/rate' && r.method === 'POST') {
-        if (!s.data.github) return fail('Connect GitHub first');
-        await rate(e, r, 'install', 5);
-        return json({ ok: true });
+        return json({ branches, defaultBranch: repo.branch });
       }
       if (path === '/api/install' && r.method === 'POST') {
-        return install(e, s, r);
-      }
-      if (path === '/api/refresh' && r.method === 'POST') {
-        if (!s.data.github) return fail('Connect GitHub first');
-        const token = s.data.github;
-        const repo = (await repos(token)).find((x) => x.name === u.searchParams.get('repository'));
-        if (!repo) return fail('Choose an authorized repository you administer');
-        const base = '/repos/' + repo.name,
-          file = base + '/contents/.github/workflows/gitmetrics.yml';
-        const [workflowFile, secret] = await Promise.all([
-          gh(token, file),
-          gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK'),
-        ]);
-        if (workflowFile.status === 404)
-          return fail('Workflow not found; has GitMetrics been installed?');
-        if (secret.status === 404) return fail('Webhook secret not found; re-install GitMetrics');
-        return json({ ok: true });
-      }
-      if (path === '/api/uninstall' && r.method === 'POST') {
-        if (!s.data.github) return fail('Connect GitHub first');
-        await rate(e, r, 'uninstall', 5);
-        const token = s.data.github;
-        const repo = (await repos(token)).find((x) => x.name === u.searchParams.get('repository'));
-        if (!repo) return fail('Choose an authorized repository you administer');
-        s.data.busy = true;
-        await save(e, s);
-        try {
-          await response(
-            await gh(token, '/repos/' + repo.name + '/actions/secrets/GITMETRICS_WEBHOOK', {
-              method: 'DELETE',
-            }),
-          );
-          await response(
-            await gh(token, '/repos/' + repo.name + '/contents/.github/workflows/gitmetrics.yml', {
-              method: 'DELETE',
-            }),
-          );
-        } catch {
-          fail('Failed to remove GitMetrics artifacts; uninstall manually and try again');
-        }
-        await erase(e, s);
-        s.data.busy = false;
-        return json(
-          { ok: true, message: 'GitMetrics uninstalled; dashboard will be removed shortly' },
-          200,
-          { 'Set-Cookie': cookie('', 0) },
-        );
+        if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)
+          return fail('Invalid session');
+        await rate(e, r, 'install', 5);
+        return await install(e, s, r);
       }
       return fail('Not found', 404);
     } catch (error) {
