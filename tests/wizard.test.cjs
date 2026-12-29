@@ -432,3 +432,43 @@ test('repository popup searches inside dropdown and supports keyboard selection 
   assert.equal($('repoPopup').hidden, true);
   assert.equal(window.document.activeElement, $('repoTrigger'));
 });
+
+test('repository options are grouped by visibility and filtered within groups', async (t) => {
+  const repos = [
+    { name: 'zeta/private', private: true, branch: 'main' },
+    { name: 'beta/public', private: false, branch: 'main' },
+    { name: 'alpha/private', private: true, branch: 'main' },
+    { name: 'alpha/public', private: false, branch: 'main' },
+  ];
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'x' },
+    null,
+    false,
+    { repos },
+  );
+  const { $, input } = page;
+  $('repoTrigger').click();
+  const groups = () => [...$('repoOptions').querySelectorAll('[role=group]')];
+  assert.deepEqual(
+    groups().map((g) => g.getAttribute('aria-label')),
+    ['Public repositories', 'Private repositories'],
+  );
+  assert.deepEqual(
+    [...groups()[0].querySelectorAll('button')].map((b) => b.textContent),
+    ['alpha/public', 'beta/public'],
+  );
+  assert.deepEqual(
+    [...groups()[1].querySelectorAll('button')].map((b) => b.textContent),
+    ['alpha/private', 'zeta/private'],
+  );
+  input($('repoSearch'), 'zeta');
+  assert.deepEqual(
+    groups().map((g) => g.getAttribute('aria-label')),
+    ['Private repositories'],
+  );
+  assert.equal(groups()[0].querySelector('button').textContent, 'zeta/private');
+  input($('repoSearch'), 'nothing');
+  assert.equal(groups().length, 0);
+  assert.equal($('repoEmpty').hidden, false);
+});

@@ -482,20 +482,37 @@ function renderRepoOptions() {
   if (selectedRepo) $('repoSelect').value = selectedRepo.name;
   const options = $('repoOptions');
   options.replaceChildren();
-  for (const repo of matching) {
-    const option = document.createElement('button');
-    option.type = 'button';
-    option.className = 'repo-option';
-    option.setAttribute('role', 'option');
-    option.setAttribute('aria-selected', String(repo.name === selected));
-    option.textContent = repo.name + (repo.private ? ' (private)' : '');
-    option.onclick = () => {
-      $('repoSelect').value = repo.name;
-      $('repoSelect').dispatchEvent(new Event('change', { bubbles: true }));
-      closeRepoPopup();
-      $('repoTrigger').focus();
-    };
-    options.append(option);
+  for (const [label, groupRepos] of [
+    ['Public', matching.filter((repo) => repo.private === false)],
+    ['Private', matching.filter((repo) => repo.private === true)],
+    ['Other', matching.filter((repo) => typeof repo.private !== 'boolean')],
+  ]) {
+    if (!groupRepos.length) continue;
+    const group = document.createElement('div');
+    group.className = 'repo-group';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', label + ' repositories');
+    const heading = document.createElement('div');
+    heading.className = 'repo-group-label';
+    heading.textContent = label;
+    heading.setAttribute('aria-hidden', 'true');
+    group.append(heading);
+    for (const repo of groupRepos) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'repo-option';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(repo.name === selected));
+      option.textContent = repo.name;
+      option.onclick = () => {
+        $('repoSelect').value = repo.name;
+        $('repoSelect').dispatchEvent(new Event('change', { bubbles: true }));
+        closeRepoPopup();
+        $('repoTrigger').focus();
+      };
+      group.append(option);
+    }
+    options.append(group);
   }
   $('repoEmpty').hidden = matching.length !== 0;
   $('repoTriggerText').textContent = selectedRepo ? selectedRepo.name : 'Choose repository';
