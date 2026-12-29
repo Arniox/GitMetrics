@@ -66,3 +66,7 @@ A placeholder created during setup is remembered only for the current encrypted 
 
 
 The installation-first flow validates GitHub’s returned state against the encrypted session. GitHub initiates this authorization, so this path does not send a PKCE challenge; direct sign-in for existing installations retains PKCE. Existing installations or organization approvals may require the existing-installation fallback. Test real provider callbacks before public launch.
+
+### Disconnecting GitHub during setup
+
+The setup wizard's **Disconnect GitHub** button deletes the current temporary server-side setup session and its browser draft. Discord's selected destination and unfinished configuration in that session are also cleared. It does not log the user out of GitHub, revoke the GitHub App, or remove installed workflows, repository secrets, or Discord messages. To choose a different account, use GitHub's account chooser during sign-in; existing installations may need the existing-installation sign-in option.

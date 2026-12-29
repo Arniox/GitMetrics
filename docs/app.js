@@ -153,7 +153,7 @@ function updateSteps() {
   $('continueInstall').hidden = unlockedStep >= 4;
   if (installationComplete || installing) {
     $('github').disabled = true;
-    $('githubReconnect').disabled = true;
+    $('githubDisconnect').disabled = true;
     $('repoSelect').disabled = true;
     $('refreshRepos').disabled = true;
   }
@@ -468,19 +468,36 @@ async function loadBranches(repo, previous = null) {
   preview();
   saveDraft();
 }
+function renderRepoOptions() {
+  const selected = $('repoSelect').value || wantedRepo;
+  const query = $('repoSearch').value.trim().toLocaleLowerCase();
+  const matching = accessibleRepos.filter((r) => r.name.toLocaleLowerCase().includes(query));
+  const selectedRepo = accessibleRepos.find((r) => r.name === selected);
+  const displayed =
+    selectedRepo && !matching.includes(selectedRepo) ? [selectedRepo, ...matching] : matching;
+  $('repoSelect').replaceChildren(new Option('Choose repository', ''));
+  for (const r of displayed)
+    $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
+  if (selectedRepo) $('repoSelect').value = selectedRepo.name;
+  $('repoHint').textContent = !accessibleRepos.length
+    ? 'No repositories available yet. Open Manage repository access below to choose repositories on GitHub.'
+    : matching.length
+      ? `${matching.length} ${matching.length === 1 ? 'repository' : 'repositories'} available.`
+      : 'No repositories match your search.';
+}
+$('repoSearch').addEventListener('input', renderRepoOptions);
 async function loadRepos() {
   if (repoLoadInProgress) return;
   repoLoadInProgress = true;
   $('repoSelect').disabled = true;
   $('repoHint').textContent = 'Loading authorized repositories…';
   try {
-    accessibleRepos = await request('/api/repos');
-    $('repoSelect').replaceChildren(new Option('Choose repository', ''));
-    for (const r of accessibleRepos)
-      $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
-    $('repoHint').textContent = accessibleRepos.length
-      ? 'Choose a repository you administer.'
-      : 'No repositories available yet. Open Manage repository access below to choose repositories on GitHub.';
+    accessibleRepos = (await request('/api/repos'))
+      .slice()
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }),
+      );
+    renderRepoOptions();
     $('repoSelect').disabled = !accessibleRepos.length;
     $('repoAccessOptions').hidden = !session?.appInstallUrl;
     $('repoAccessOptions').open = accessibleRepos.length === 0;
@@ -628,7 +645,23 @@ async function connect() {
     $('github').disabled = false;
     $('githubExisting').disabled = false;
     $('github').textContent = 'Connect GitHub';
-    $('githubReconnect').onclick = () => $('githubExisting').onclick();
+    $('githubDisconnect').onclick = async () => {
+      if (!session?.csrf || installing || installationComplete) return;
+      $('githubDisconnect').disabled = true;
+      try {
+        await request('/api/disconnect', {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': session.csrf },
+        });
+        try {
+          sessionStorage.removeItem('gitmetrics-wizard-draft-v1');
+        } catch {}
+        location.reload();
+      } catch (error) {
+        $('status').textContent = 'Could not disconnect: ' + error.message;
+        $('githubDisconnect').disabled = false;
+      }
+    };
     $('githubExisting').onclick = () => {
       saveDraft();
       location.assign('/oauth/github/start?csrf=' + encodeURIComponent(session.csrf));

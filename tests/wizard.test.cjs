@@ -34,6 +34,7 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
       return { ok: true, json: async () => ({ url: options.hosted || '' }) };
     const payload = {
       '/api/status': status,
+      '/api/disconnect': { ok: true },
       '/api/public-stats': options.stats,
       '/api/repos': options.repos ?? [{ name: 'example/repo', private: true, branch: 'main' }],
       '/api/branches': { branches: ['main', 'feature/one', 'release'], defaultBranch: 'main' },
@@ -353,4 +354,43 @@ test('new and existing GitHub installations use separate connection routes', asy
   assert.equal(page.$('githubConnectStep').hidden, false);
   page.$('github').click();
   assert.ok(page.navigationErrors.some((error) => /navigation/.test(error)));
+});
+
+test('repository search filters case-insensitively and preserves selection', async (t) => {
+  const options = {
+    repos: [
+      { name: 'zebra/Zoo', branch: 'main' },
+      { name: 'Alpha/apricot', branch: 'main' },
+      { name: 'alpha/Beta', branch: 'main' },
+    ],
+  };
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'fixture' },
+    null,
+    false,
+    options,
+  );
+  const { $, input } = page;
+  const values = () => [...$('repoSelect').options].map((option) => option.value);
+  assert.deepEqual(values(), ['', 'Alpha/apricot', 'alpha/Beta', 'zebra/Zoo']);
+  input($('repoSelect'), 'alpha/Beta');
+  await tick();
+  input($('repoSearch'), 'ZOO');
+  assert.equal($('repoSelect').value, 'alpha/Beta');
+  assert.deepEqual(values(), ['', 'alpha/Beta', 'zebra/Zoo']);
+  input($('repoSearch'), 'missing');
+  assert.match($('repoHint').textContent, /No repositories match/);
+  assert.equal($('repoSelect').value, 'alpha/Beta');
+  input($('repoSearch'), '');
+  assert.equal($('repoSelect').value, 'alpha/Beta');
+});
+
+test('disconnect calls the session endpoint and clears the local draft', async (t) => {
+  const page = await pageFor(t, { oauth: true, github: true, discord: false, csrf: 'fixture' });
+  page.input(page.$('title'), 'A draft');
+  assert.ok(page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'));
+  await page.$('githubDisconnect').onclick();
+  assert.equal(page.requests.at(-1), '/api/disconnect');
+  assert.equal(page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'), null);
 });

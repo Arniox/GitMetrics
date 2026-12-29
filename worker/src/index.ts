@@ -247,6 +247,7 @@ async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord', install
     response_type: 'code',
   }).toString();
   if (gh) {
+    auth.searchParams.set('prompt', 'select_account');
     auth.searchParams.set('code_challenge', await digest(verifier));
     auth.searchParams.set('code_challenge_method', 'S256');
   } else auth.searchParams.set('scope', 'webhook.incoming');
@@ -576,6 +577,13 @@ export default {
           if (page === 10) return fail('Repository has at least 1000 branches; use manual setup');
         }
         return json({ branches, defaultBranch: repo.branch });
+      }
+      if (path === '/api/disconnect' && r.method === 'POST') {
+        if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)
+          return fail('Invalid session');
+        if (s.data.busy) return fail('Installation in progress');
+        await erase(e, s);
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
       }
       if (path === '/api/install' && r.method === 'POST') {
         if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)

@@ -140,6 +140,23 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const branches = await worker.fetch(req('/api/branches?repository=owner%2Frepo'), env);
   assert.equal(branches.status, 200);
   assert.deepEqual(await branches.json(), { branches: ['main', 'develop'], defaultBranch: 'main' });
+  const deniedDisconnect = await worker.fetch(
+    req('/api/disconnect', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'X-CSRF-Token': csrf },
+    }),
+    env,
+  );
+  assert.equal(deniedDisconnect.status, 400);
   const legacy = await worker.fetch(req('/api/uninstall', { method: 'POST' }), env);
   assert.equal(legacy.status, 404);
+  const disconnect = await worker.fetch(
+    req('/api/disconnect', { method: 'POST', headers: { Origin: origin, 'X-CSRF-Token': csrf } }),
+    env,
+  );
+  assert.equal(disconnect.status, 200);
+  assert.match(disconnect.headers.get('set-cookie')!, /Max-Age=0/);
+  const after = await worker.fetch(req('/api/repos'), env);
+  assert.equal(after.status, 400);
+  assert.match((await after.json()).error, /Session expired/);
 });
