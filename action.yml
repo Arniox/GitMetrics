@@ -1,0 +1,45 @@
+name: GitMetrics
+description: Rolling Git activity dashboards inside Discord
+branding:
+  icon: activity
+  color: green
+inputs:
+  config:
+    description: JSON dashboard configuration
+    default: '{}'
+  config-base64:
+    description: Base64-encoded UTF-8 JSON configuration (wizard generated)
+    required: false
+  webhook:
+    description: Discord webhook URL (secret)
+    required: false
+  message-ids:
+    description: JSON object mapping combined or owner/repo to existing message IDs
+    default: '{}'
+  token:
+    description: GitHub token with read access to target repositories
+    default: ${{ github.token }}
+  output:
+    description: Optional output PNG path prefix
+    required: false
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Install and build GitMetrics
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts && npm run build
+    - name: Update dashboard
+      shell: bash
+      env:
+        GM_CONFIG_B64: ${{ inputs.config-base64 }}
+        GM_CONFIG: ${{ inputs.config }}
+        GM_WEBHOOK: ${{ inputs.webhook }}
+        GM_MESSAGE_IDS: ${{ inputs.message-ids }}
+        GM_TOKEN: ${{ inputs.token }}
+        GM_OUTPUT: ${{ inputs.output }}
+        GM_ACTION_PATH: ${{ github.action_path }}
+      run: node "$GM_ACTION_PATH/dist/src/action.js"

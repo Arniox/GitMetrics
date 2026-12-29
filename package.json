@@ -1,0 +1,32 @@
+{
+  "name": "gitmetrics",
+  "version": "0.1.0",
+  "description": "Live repository activity dashboards for Discord",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "setup": "npm run build && node dist/src/server.js",
+    "demo": "npm run build && node dist/src/demo.js",
+    "format": "prettier --write src tests docs action.yml .github/workflows package.json tsconfig.json",
+    "format:check": "prettier --check src tests docs action.yml .github/workflows package.json tsconfig.json"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "libsodium-wrappers": "0.9.0",
+    "minimatch": "11.0.30",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@types/libsodium-wrappers": "0.7.14",
+    "@types/node": "22.20.8",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

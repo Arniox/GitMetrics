@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>GitMetrics — Dashboard setup</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><span class="logo">▥</span> GitMetrics</a
+      ><a href="https://github.com/Arniox/GitMetrics">GitHub ↗</a>
+    </header>
+    <main>
+      <div class="intro">
+        <span class="eyebrow">DEVELOPMENT ACTIVITY</span>
+        <h1>Your development.<br /><em>Always in view.</em></h1>
+        <p>
+          Create a live GitHub statistics dashboard in Discord. One message, updated automatically.
+        </p>
+      </div>
+      <div class="layout">
+        <form id="form">
+          <section>
+            <div class="section-title">
+              <span class="step">1</span>
+              <h2>Connect your accounts</h2>
+            </div>
+            <p id="status" role="status">Checking setup service…</p>
+            <div class="actions">
+              <button type="button" id="github" disabled>Connect GitHub</button
+              ><button type="button" id="discord" disabled>Connect Discord</button>
+            </div>
+            <p class="small">
+              Automatic setup uses GitHub repository and workflow access and Discord's channel
+              picker. Credentials stay on the setup server for a short session. For local OAuth
+              setup, <a href="http://localhost:8787">open the locally running wizard</a>.
+            </p>
+            <label
+              >Repository names <span>comma separated for manual multi-repo setup</span
+              ><select id="repoSelect" hidden></select
+              ><input id="repos" placeholder="Arniox/your-repository" required /></label
+            ><label
+              >Additional branches <span>optional, comma separated</span
+              ><input id="branches" placeholder="main, develop"
+            /></label>
+            <div id="manual">
+              <label
+                >Discord message ID(s)<input id="ids" placeholder="123456789012345678"
+              /></label>
+              <p class="small">
+                For combined mode, enter one ID. For separate mode, enter one per repo, in the same
+                order. Paste the webhook URL into GitHub Secrets, never here.
+              </p>
+            </div>
+          </section>
+          <section>
+            <div class="section-title">
+              <span class="step">2</span>
+              <h2>Choose your widgets</h2>
+            </div>
+            <div class="checks" id="sections"></div>
+            <h3>Time windows</h3>
+            <div class="checks" id="periods"></div>
+            <h3>Statistics</h3>
+            <div class="checks" id="metrics"></div>
+            <label class="check"
+              ><input type="checkbox" id="messages" /> Show commit messages (may disclose private
+              information)</label
+            ><label
+              >Heatmap weeks<input id="weeks" type="number" min="1" max="26" value="12"
+            /></label>
+          </section>
+          <section>
+            <div class="section-title">
+              <span class="step">3</span>
+              <h2>Make it yours</h2>
+            </div>
+            <label
+              >Dashboard title<input id="title" placeholder="Development activity" maxlength="100"
+            /></label>
+            <div class="two">
+              <label
+                >Theme<select id="theme">
+                  <option>dark</option>
+                  <option>light</option>
+                  <option>custom</option>
+                </select></label
+              ><label
+                >Refresh interval<select id="minutes">
+                  <option value="15">15 minutes</option>
+                  <option value="30" selected>30 minutes</option>
+                  <option value="60">Hourly</option>
+                  <option value="120">Every 2 hours</option>
+                </select></label
+              >
+            </div>
+            <div id="colors" class="checks" hidden></div>
+            <label
+              >Timezone<input id="timezone" value="UTC" list="zones" /><datalist
+                id="zones"
+              ></datalist></label
+            ><label
+              >Exclude files <span>one glob per line</span
+              ><textarea id="exclude" rows="3">
+**/package-lock.json
+**/node_modules/**
+**/dist/**</textarea
+              ></label
+            ><label
+              >Authors <span>email glob, one per line</span
+              ><textarea id="authors" rows="2" placeholder="*@example.com"></textarea></label
+            ><label
+              >Dashboard placement<select id="mode">
+                <option value="combined">Combined</option>
+                <option value="separate">Separate per repository</option>
+              </select></label
+            >
+          </section>
+          <section>
+            <div class="section-title">
+              <span class="step">4</span>
+              <h2>Install your dashboard</h2>
+            </div>
+            <button type="button" id="install" disabled>Install automatically</button
+            ><button type="button" class="secondary" id="download">Download workflow</button
+            ><button type="button" class="secondary" id="copy">Copy configuration</button>
+            <p id="result" role="status"></p>
+            <details>
+              <summary>Manual installation / multiple repositories</summary>
+              <ol>
+                <li>Create a Discord webhook in the channel settings.</li>
+                <li>
+                  Post a placeholder with that webhook and copy its message ID. See the
+                  <a href="https://github.com/Arniox/GitMetrics#manual-installation">README</a> for
+                  the command.
+                </li>
+                <li>
+                  Add the webhook URL as repository Actions secret <code>GITMETRICS_WEBHOOK</code>.
+                </li>
+                <li>
+                  Enter your repository names (comma separated) and message IDs, download the
+                  workflow and commit it at <code>.github/workflows/gitmetrics.yml</code>.
+                </li>
+                <li>
+                  For other private repositories add a read-only token as
+                  <code>GITMETRICS_READ_TOKEN</code>.
+                </li>
+              </ol>
+            </details>
+          </section>
+        </form>
+        <aside>
+          <div class="previewhead"><span>LIVE PREVIEW</span><span>Sample data</span></div>
+          <div id="preview" class="preview"></div>
+          <p class="small">
+            Illustrative preview; your real dashboard is rendered as PNG and a native Discord embed
+            by the Action.
+          </p>
+        </aside>
+      </div>
+    </main>
+    <footer>
+      GitMetrics · MIT licensed · <a href="https://github.com/Arniox/GitMetrics">Source code</a>
+    </footer>
+  </body>
+</html>
