@@ -1,4 +1,5 @@
 import { random, digest, encrypt, decrypt, seal } from './crypto';
+import { recordDashboard, installationTotals } from './public-stats';
 import { validate, type Config } from '../../src/config.js';
 import { workflow } from '../../src/workflow.js';
 
@@ -204,7 +205,7 @@ async function repos(token: string) {
   }
   return items
     .filter((r) => r.permissions?.admin)
-    .map((r) => ({ name: r.full_name, private: r.private, branch: r.default_branch }));
+    .map((r) => ({ id: r.id, name: r.full_name, private: r.private, branch: r.default_branch }));
 }
 async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
   if (s.data.busy) fail('Installation in progress');
@@ -410,6 +411,13 @@ async function install(e: Env, s: Stored, r: Request) {
         'Setup partially completed. Check the GitHub secret, workflow and Discord placeholder before retrying.',
       );
     }
+    // Marketing totals must never turn a successful installation into a failed one.
+    try {
+      await recordDashboard(e.DB, e.SESSION_KEY!, repo.id, msg.id);
+    } catch {
+      // No raw identifiers or provider credentials are emitted to logs.
+      console.warn('GitMetrics installation count could not be recorded');
+    }
     await erase(e, s);
     s.data.busy = false;
     return json(
@@ -448,6 +456,11 @@ export default {
           ? json({ oauth: false, github: false, discord: false })
           : json({ error: 'OAuth not configured' }, 503);
       if (u.origin !== origin(e)) return json({ error: 'Use the configured setup URL' }, 400);
+      if (path === '/api/public-stats' && r.method === 'GET') {
+        return json(await installationTotals(e.DB), 200, {
+          'Cache-Control': 'public, max-age=120',
+        });
+      }
       let s = await load(e, r);
       if (path === '/api/status' && r.method === 'GET') {
         let set: Record<string, string> = {};
@@ -472,7 +485,13 @@ export default {
       if (path === '/api/repos' && r.method === 'GET') {
         if (!s.data.github) return fail('Connect GitHub first');
         await rate(e, r, 'repos', 15);
-        return json(await repos(s.data.github));
+        return json(
+          (await repos(s.data.github)).map(({ name, private: isPrivate, branch }) => ({
+            name,
+            private: isPrivate,
+            branch,
+          })),
+        );
       }
       if (path === '/api/branches' && r.method === 'GET') {
         if (!s.data.github) return fail('Connect GitHub first');

@@ -29,7 +29,8 @@ D1 binding: DB
 Database region: Oceania (OC)
 Migration directory: worker\migrations
 Initial migration: 0001_sessions.sql
-Database purpose: encrypted temporary OAuth sessions, rate limits and installation locks.
+Database purpose: encrypted temporary OAuth sessions, rate limits, installation locks and pseudonymous cumulative installation statistics.
+Statistics migration: 0002_dashboard_installations.sql (apply before deploying the version that displays counters).
 Scheduled cleanup: 19 * * * * (hourly, at 19 minutes past the hour, UTC).
 
 ## 3. GitHub App
@@ -183,7 +184,7 @@ Always verify wrangler.jsonc specifies the GitMetrics account ID and correct D1 
     npx wrangler d1 migrations list gitmetrics-sessions --remote --config wrangler.jsonc
     npx wrangler d1 migrations apply gitmetrics-sessions --remote --config wrangler.jsonc
 
-Review migration names and target database ID before confirming. Never delete production D1 during routine deployment.
+Review migration names and target database ID before confirming. Never delete production D1 during routine deployment. The new dashboard statistics table counts successful hosted installations only. Counts start at zero, are not backfilled, and do not reflect active or manually installed dashboards. The HMAC fingerprints use the existing SESSION_KEY with separate domains; rotating that key preserves historical counts but deduplication across key rotations is not possible. No extra secrets are required.
 
 ## 9. Health checks
 
@@ -243,7 +244,7 @@ Automatic installation currently supports one repository. Manual workflows suppo
 GitHub Pages: https://arniox.github.io/GitMetrics/
 Hosted setup: https://gitmetrics-setup.gitmetrics.workers.dev
 Source files: docs/index.html, docs/app.js, docs/style.css, docs/hosted.json
-Publish the hosted setup link in docs/hosted.json after successful end-to-end testing. The official hosted setup is deployed; public wizard linking remains pending end-to-end verification.
+The official hosted setup is linked in docs/hosted.json. GitHub Pages opens that secure Worker origin automatically; append ?manual=1 to the Pages URL for explicit manual setup. Live end-to-end provider installation must still be verified before announcing a public launch.
 
 ## 15. Security and privacy
 

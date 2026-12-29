@@ -2,13 +2,20 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
-const { JSDOM } = require('jsdom');
+const { JSDOM, VirtualConsole } = require('jsdom');
 
 const html = readFileSync(resolve(__dirname, '../docs/index.html'), 'utf8');
 const js = readFileSync(resolve(__dirname, '../docs/app.js'), 'utf8');
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-async function pageFor(t, status = { oauth: false }, draft = null, fallback = false) {
-  const dom = new JSDOM(html, { url: 'https://setup.example.test/', runScripts: 'outside-only' });
+async function pageFor(t, status = { oauth: false }, draft = null, fallback = false, options = {}) {
+  const console = new VirtualConsole();
+  const navigationErrors = [];
+  console.on('jsdomError', (error) => navigationErrors.push(error.message));
+  const dom = new JSDOM(html, {
+    url: options.url || 'https://setup.example.test/',
+    runScripts: 'outside-only',
+    virtualConsole: console,
+  });
   t.after(() => dom.window.close());
   const { window } = dom;
   const original = window.Intl.DateTimeFormat;
@@ -18,11 +25,16 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
   if (fallback) window.Intl.supportedValuesOf = undefined;
   if (draft) window.sessionStorage.setItem('gitmetrics-wizard-draft-v1', draft);
   const posts = [];
+  const requests = [];
   window.confirm = () => true;
-  window.fetch = async (url, options) => {
+  window.fetch = async (url, requestOptions) => {
     const path = new URL(url, window.location.href).pathname;
+    requests.push(path);
+    if (path.endsWith('/hosted.json'))
+      return { ok: true, json: async () => ({ url: options.hosted || '' }) };
     const payload = {
       '/api/status': status,
+      '/api/public-stats': options.stats,
       '/api/repos': [{ name: 'example/repo', private: true, branch: 'main' }],
       '/api/branches': { branches: ['main', 'feature/one', 'release'], defaultBranch: 'main' },
       '/hosted.json': { url: '' },
@@ -31,7 +43,7 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
         actions: 'https://github.com/example/repo/actions',
       },
     }[path];
-    if (path === '/api/install') posts.push(JSON.parse(options.body));
+    if (path === '/api/install') posts.push(JSON.parse(requestOptions.body));
     return { ok: payload !== undefined, json: async () => payload };
   };
   window.eval(js);
@@ -43,7 +55,7 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
     el.dispatchEvent(new window.Event('input', { bubbles: true }));
     el.dispatchEvent(new window.Event('change', { bubbles: true }));
   };
-  return { window, $, input, posts };
+  return { window, $, input, posts, requests, navigationErrors };
 }
 test('timezone auto-detects and selects UTC or local zone, including enumeration fallback', async (t) => {
   for (const fallback of [false, true]) {
@@ -137,4 +149,84 @@ test('blank message ID creates a dashboard; invalid message ID does not submit',
   await $('install').onclick();
   assert.equal(posts.length, 1);
   assert.equal(Object.hasOwn(posts[0], 'messageId'), false);
+});
+
+test('public Pages forwards to the configured Worker and hides manual controls', async (t) => {
+  const origin = 'https://gitmetrics-setup.gitmetrics.workers.dev';
+  const { $, requests, navigationErrors } = await pageFor(t, { oauth: false }, null, false, {
+    url: 'https://arniox.github.io/GitMetrics/',
+    hosted: origin,
+  });
+  assert.equal($('hostedSetup').href, origin + '/');
+  assert.equal($('hostedSetup').hidden, false);
+  assert.match($('status').textContent, /Opening the secure hosted setup wizard/);
+  assert.equal($('manualFields').hidden, true);
+  assert.equal($('modeField').hidden, true);
+  assert.equal($('download').hidden, true);
+  assert.equal($('manualInstructions').hidden, true);
+  assert.deepEqual(requests, ['/GitMetrics/hosted.json']);
+  assert.ok(navigationErrors.some((message) => /navigation/.test(message)));
+});
+test('manual setup is an explicit choice, including Pages manual URL', async (t) => {
+  const origin = 'https://gitmetrics-setup.gitmetrics.workers.dev';
+  const offline = await pageFor(t);
+  assert.equal(offline.$('manualFields').hidden, true);
+  offline.$('manualMode').click();
+  assert.equal(offline.$('manualFields').hidden, false);
+  assert.equal(offline.$('modeField').hidden, false);
+  assert.equal(offline.$('download').hidden, false);
+  const pages = await pageFor(t, { oauth: false }, null, false, {
+    url: 'https://arniox.github.io/GitMetrics/?manual=1',
+    hosted: origin,
+  });
+  assert.equal(pages.$('manualFields').hidden, false);
+  assert.equal(pages.$('automatic').hidden, true);
+  assert.equal(pages.$('download').hidden, false);
+  assert.deepEqual(pages.requests, ['/GitMetrics/hosted.json']);
+  assert.equal(pages.navigationErrors.length, 0);
+});
+test('Worker does not redirect to itself; sign-in is available and manual fields stay hidden', async (t) => {
+  const origin = 'https://gitmetrics-setup.gitmetrics.workers.dev';
+  const { $, requests, navigationErrors } = await pageFor(
+    t,
+    {
+      oauth: true,
+      github: false,
+      discord: false,
+    },
+    null,
+    false,
+    { url: origin + '/', hosted: origin },
+  );
+  assert.equal($('automatic').hidden, false);
+  assert.equal($('github').disabled, false);
+  assert.equal($('manualFields').hidden, true);
+  assert.equal($('modeField').hidden, true);
+  assert.equal($('download').hidden, true);
+  assert.equal($('discordStep').hidden, true);
+  assert.deepEqual(requests, ['/hosted.json', '/api/status', '/api/public-stats']);
+  assert.equal(navigationErrors.length, 0);
+});
+
+test('public installation counters render only valid server-provided numbers', async (t) => {
+  const status = { oauth: true, github: false, discord: false };
+  const real = await pageFor(t, status, null, false, {
+    stats: { dashboards: 42, repositories: 31 },
+  });
+  assert.equal(real.$('publicStats').hidden, false);
+  assert.equal(real.$('dashboardCount').textContent, '42');
+  assert.equal(real.$('repositoryCount').textContent, '31');
+  const empty = await pageFor(t, status, null, false, {
+    stats: { dashboards: 0, repositories: 0 },
+  });
+  assert.equal(empty.$('dashboardCount').textContent, '0');
+  assert.equal(empty.$('publicStats').hidden, false);
+  for (const stats of [
+    undefined,
+    { dashboards: 0, repositories: 2 },
+    { dashboards: '12', repositories: 3 },
+  ]) {
+    const bad = await pageFor(t, status, null, false, { stats });
+    assert.equal(bad.$('publicStats').hidden, true);
+  }
 });

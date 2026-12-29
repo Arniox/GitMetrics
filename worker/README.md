@@ -2,7 +2,7 @@
 
 See the detailed [deployment and maintenance guide](../SETUP.md) for current setup fields, Windows credential storage, account isolation and production troubleshooting.
 
-Cloudflare Workers serves the setup wizard and OAuth endpoints on the same HTTPS origin. D1 stores short-lived AES-GCM encrypted setup sessions, rate counters and installation locks. The database is not needed by the installed GitHub Action. Deploy using the Free plan within its usage limits.
+Cloudflare Workers serves the setup wizard and OAuth endpoints on the same HTTPS origin. D1 stores short-lived AES-GCM encrypted setup sessions, rate counters and installation locks, plus pseudonymous fingerprints for cumulative hosted installation statistics (migration 0002). The public GET /api/public-stats endpoint exposes only aggregate counts, starting at zero. The database is not needed by the installed GitHub Action. Deploy using the Free plan within its usage limits.
 
 ## Deploy a new Worker
 
@@ -46,7 +46,7 @@ For SESSION_KEY use 32 cryptographically random bytes encoded as 64 hex characte
 
 Confirm `/health` now reports `oauthConfigured:true` (configuration presence only). Test installation with a disposable repository and private Discord channel. Connect GitHub first, install the app on the selected repo, select the repo and branches, then connect Discord and select its server and channel. Leave the optional message ID blank to create a new dashboard. Existing message IDs are accepted only if the connected webhook can access the message; use manual setup with the original webhook for an older dashboard. Verify that the workflow runs and edits the same message, that secrets never appear in logs, and that a duplicate install does not overwrite an existing workflow. The hosted flow requires real provider testing and review before public launch.
 
-After testing, edit `docs/hosted.json` with the exact HTTPS Worker URL (trailing slash optional) and commit to main; Pages will expose the hosted setup link. Redeploy the Worker if updating the served wizard files.
+For the Pages entry point, set `docs/hosted.json` to the intended HTTPS Worker origin (trailing slash optional) and commit to main; Pages automatically opens it, while `?manual=1` preserves explicit offline manual setup. The upstream project is configured for the official Worker, so self-hosters should change this value to their own URL or empty it. Redeploy the Worker if updating the served wizard files.
 
 ## Tests
 

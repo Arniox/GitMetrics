@@ -368,3 +368,40 @@ main.legal {
     font-size: 13px;
   }
 }
+
+.public-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 12px 20px;
+  margin: -14px 0 28px;
+  border: 1px solid #2b3544;
+  border-radius: 10px;
+  background: #18202d;
+}
+.public-stats > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.public-stats strong {
+  color: #69dfa9;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.public-stats span,
+.public-stats p {
+  color: #a9b8c9;
+  font-size: 13px;
+}
+.public-stats p {
+  margin: 0 0 0 auto;
+}
+@media (max-width: 600px) {
+  .public-stats p {
+    margin: 0;
+    flex-basis: 100%;
+  }
+}

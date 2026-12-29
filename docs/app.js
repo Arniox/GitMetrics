@@ -105,6 +105,9 @@ initTimezones();
 const checked = (id) => [...$(id).querySelectorAll('input:checked')].map((x) => x.value);
 let session = null;
 let manualMode = false;
+let setupReady = false;
+let hostedTarget = null;
+const explicitManual = new URLSearchParams(location.search).get('manual') === '1';
 let accessibleRepos = [];
 let branchRequest = 0;
 let branchesLoaded = false;
@@ -115,10 +118,15 @@ const selectedBranches = () => checked('branchOptions');
 const repoReady = () => !!$('repoSelect').value && branchesLoaded && selectedBranches().length > 0;
 function updateSteps() {
   const automatic = automaticMode();
-  $('automatic').hidden = !session?.oauth;
-  $('manualFields').hidden = automatic;
-  $('manualNotice').hidden = automatic;
-  $('manualMode').textContent = manualMode ? 'Use automatic setup' : 'Use manual setup instead';
+  $('automatic').hidden = !automatic;
+  $('manualFields').hidden = !manualMode || !setupReady;
+  $('manualNotice').hidden = !manualMode || !setupReady;
+  $('manualMode').hidden = !setupReady;
+  $('manualMode').textContent = manualMode
+    ? session?.oauth || hostedTarget
+      ? 'Use automatic setup'
+      : 'Hide manual setup'
+    : 'Use manual setup instead';
   $('repoStep').hidden = !automatic || !session?.github;
   $('branchStep').hidden = !automatic || !$('repoSelect').value;
   $('discordStep').hidden = !automatic || !repoReady();
@@ -213,6 +221,7 @@ function restoreDraft() {
   }
 }
 restoreDraft();
+if (explicitManual) manualMode = true;
 
 function config() {
   const names = automaticMode()
@@ -260,9 +269,12 @@ function preview() {
   const c = config(),
     p = $('preview');
   updateSteps();
-  $('modeField').hidden = automaticMode();
-  $('mode').disabled = automaticMode();
-  $('download').disabled = automaticMode();
+  $('modeField').hidden = !manualMode || !setupReady;
+  $('mode').disabled = !manualMode;
+  $('install').hidden = !automaticMode();
+  $('download').hidden = !manualMode || !setupReady;
+  $('download').disabled = !manualMode;
+  $('manualInstructions').hidden = !manualMode || !setupReady;
   $('colors').hidden = $('theme').value !== 'custom';
   $('messagesHint').textContent = c.sections.includes('recent')
     ? 'Controls the commit text shown in Recent commits.'
@@ -457,14 +469,75 @@ $('refreshRepos').onclick = () => {
   loadRepos();
 };
 $('manualMode').onclick = () => {
+  if (manualMode && hostedTarget) {
+    location.replace(hostedTarget.href);
+    return;
+  }
   manualMode = !manualMode;
   preview();
   saveDraft();
 };
+async function findHostedTarget() {
+  try {
+    const hosted = await request('./hosted.json');
+    const u = new URL(hosted.url);
+    if (
+      u.protocol === 'https:' &&
+      u.hostname.endsWith('.workers.dev') &&
+      u.pathname === '/' &&
+      !u.username &&
+      !u.password &&
+      !u.search &&
+      !u.hash &&
+      u.origin !== location.origin
+    )
+      return u;
+  } catch {
+    // Unconfigured/self-hosted wizard: check the local service instead.
+  }
+  return null;
+}
+async function loadPublicStats() {
+  try {
+    const data = await request('/api/public-stats');
+    if (
+      !Number.isSafeInteger(data.dashboards) ||
+      data.dashboards < 0 ||
+      !Number.isSafeInteger(data.repositories) ||
+      data.repositories < 0 ||
+      data.repositories > data.dashboards
+    )
+      return;
+    $('dashboardCount').textContent = data.dashboards.toLocaleString();
+    $('repositoryCount').textContent = data.repositories.toLocaleString();
+    $('publicStats').hidden = false;
+  } catch {
+    // Never display fabricated numbers if the metrics endpoint is unavailable.
+  }
+}
 async function connect() {
+  hostedTarget = await findHostedTarget();
+  if (hostedTarget) {
+    $('hostedSetup').href = hostedTarget.href;
+    $('hostedSetup').hidden = false;
+    if (!explicitManual) {
+      manualMode = false;
+      $('status').textContent = 'Opening the secure hosted setup wizard…';
+      preview();
+      location.replace(hostedTarget.href);
+      return;
+    }
+    setupReady = true;
+    manualMode = true;
+    $('status').textContent =
+      'Manual setup selected. Automatic setup is available on the hosted service.';
+    preview();
+    return;
+  }
   try {
     session = await request('/api/status');
     if (!session.oauth) throw Error('OAuth not configured');
+    void loadPublicStats();
     if (session.appInstallUrl) {
       $('installApp').href = session.appInstallUrl;
       $('installApp').hidden = false;
@@ -487,29 +560,9 @@ async function connect() {
   } catch (e) {
     $('status').textContent = session?.oauth
       ? 'Could not load repositories: ' + e.message
-      : 'Manual setup available. Hosted connections require the configured setup service.';
-    try {
-      const hosted = await fetch('./hosted.json').then((r) => r.json());
-      const u = new URL(hosted.url);
-      if (
-        u.protocol === 'https:' &&
-        u.hostname.endsWith('.workers.dev') &&
-        u.pathname === '/' &&
-        !u.username &&
-        !u.password &&
-        !u.search &&
-        !u.hash &&
-        u.origin !== location.origin
-      ) {
-        $('hostedSetup').href = u.href;
-        $('hostedSetup').hidden = false;
-        $('status').textContent =
-          'Connect your accounts on the hosted setup service, or continue manually here.';
-      }
-    } catch {
-      /* Manual setup remains available. */
-    }
+      : 'Automatic setup is unavailable here. Choose manual setup to continue without connecting accounts.';
   }
+  setupReady = true;
   preview();
 }
 $('install').onclick = async () => {
@@ -547,6 +600,7 @@ $('install').onclick = async () => {
     $('result').textContent = 'Installed! Open ';
     const a = el('a', r.repository + ' Actions', $('result'));
     a.href = r.actions;
+    void loadPublicStats();
     session = null;
     $('status').textContent = 'Setup complete. Refresh the page to start another dashboard.';
     try {

@@ -13,6 +13,16 @@
       ><a href="https://github.com/Arniox/GitMetrics">GitHub ↗</a>
     </header>
     <main>
+      <div
+        id="publicStats"
+        class="public-stats"
+        hidden
+        aria-label="GitMetrics community statistics"
+      >
+        <div><strong id="dashboardCount">—</strong><span>Dashboards set up</span></div>
+        <div><strong id="repositoryCount">—</strong><span>Repositories connected</span></div>
+        <p>All-time hosted installations</p>
+      </div>
       <div class="intro">
         <span class="eyebrow">DEVELOPMENT ACTIVITY</span>
         <h1>Your development.<br /><em>Always in view.</em></h1>
@@ -82,15 +92,15 @@
                   </div>
                 </div>
               </div>
-              <p class="small">
-                Automatic installation supports one repository.
-                <button type="button" class="secondary compact" id="manualMode">
-                  Use manual setup instead
-                </button>
-              </p>
+              <p class="small">Automatic installation supports one repository.</p>
             </div>
-            <p class="small" id="manualNotice">Manual setup works without connecting accounts.</p>
-            <div id="manualFields">
+            <button type="button" class="secondary compact" id="manualMode" hidden>
+              Use manual setup instead
+            </button>
+            <p class="small" id="manualNotice" hidden>
+              Manual setup works without connecting accounts.
+            </p>
+            <div id="manualFields" hidden>
               <label
                 >Repository names <span>comma separated for manual multi-repo setup</span>
                 <input id="repos" placeholder="Arniox/your-repository"
@@ -161,7 +171,7 @@
               </select></label
             >
             <p class="small widget-hint" id="timezoneHint"></p>
-            ><label
+            <label
               >Exclude files <span>one glob per line</span
               ><textarea id="exclude" rows="3">
 **/package-lock.json
@@ -171,7 +181,7 @@
             ><label
               >Authors <span>email glob, one per line</span
               ><textarea id="authors" rows="2" placeholder="*@example.com"></textarea></label
-            ><label id="modeField"
+            ><label id="modeField" hidden
               >Dashboard placement<select id="mode">
                 <option value="combined">Combined</option>
                 <option value="separate">Separate per repository</option>
@@ -183,11 +193,11 @@
               <span class="step">4</span>
               <h2>Install your dashboard</h2>
             </div>
-            <button type="button" id="install" disabled>Install automatically</button
-            ><button type="button" class="secondary" id="download">Download workflow</button
+            <button type="button" id="install" disabled hidden>Install automatically</button
+            ><button type="button" class="secondary" id="download" hidden>Download workflow</button
             ><button type="button" class="secondary" id="copy">Copy configuration</button>
             <p id="result" role="status"></p>
-            <details>
+            <details id="manualInstructions" hidden>
               <summary>Manual installation / multiple repositories</summary>
               <ol>
                 <li>Create a Discord webhook in the channel settings.</li>

@@ -78,6 +78,14 @@
       </table>
       <h2>2. Repository data and dashboards</h2>
       <p>
+        For public usage totals, successful hosted installations generate keyed, pseudonymous
+        fingerprints of the repository ID and dashboard message ID. These are used only to count
+        distinct repositories and dashboard messages and avoid duplicate counts. The public page and
+        its statistics endpoint expose aggregate counts only, not individual identifiers, names,
+        channel details, or credentials. Manual installations and the current active status of
+        dashboards are not tracked.
+      </p>
+      <p>
         The hosted wizard does not clone your repository history. After installation, GitHub Actions
         runs the GitMetrics code within your GitHub runner. It reads the selected Git history,
         including commit timestamps, hashes, author identities, commit messages and file-change
@@ -149,6 +157,12 @@
           accounts until removed. A successful setup does not erase those resources.
         </li>
       </ul>
+      <p>
+        Usage count fingerprints are retained for cumulative installation statistics until no longer
+        needed or until a valid deletion request is fulfilled. They do not contain raw repository or
+        message IDs. If the counting key is rotated, historical fingerprints cannot be linked using
+        the new key. Contact the maintainer as described below for access or deletion requests.
+      </p>
       <p>
         GitMetrics uses HTTPS, encrypted temporary session data and GitHub's encrypted repository
         secret interface. No system is completely secure. Keep your webhook tokens private and
