@@ -1,7 +1,7 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 test('only canonical generated workflows are editable, preserving IDs and rejecting customization', async () => {
   const bundle = await build({

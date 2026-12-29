@@ -1,11 +1,11 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { encrypt, digest } from '../src/crypto.ts';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import nacl from 'tweetnacl';
+import { digest, encrypt } from '../src/crypto.ts';
 
 test('real Worker routes start OAuth and enforce CSRF on installation', async (t) => {
   const bundle = await build({
