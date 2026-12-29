@@ -48,6 +48,10 @@ Confirm `/health` now reports `oauthConfigured:true` (configuration presence onl
 
 For the Pages entry point, set `docs/hosted.json` to the intended HTTPS Worker origin (trailing slash optional) and commit to main; Pages automatically opens it, while `?manual=1` preserves explicit offline manual setup. The upstream project is configured for the official Worker, so self-hosters should change this value to their own URL or empty it. Redeploy the Worker if updating the served wizard files.
 
+## OAuth troubleshooting
+
+If the authorization page succeeds but the callback returns a provider connection error, update and redeploy the Worker, then restart authorization from the wizard (codes and state values are single-use). Cloudflare compatibility dates before 2026-12-22 do not support fetch's redirect:error mode by default; the Worker now uses manual redirect handling and rejects all upstream redirects before any credentials can be forwarded. Do not enable unrestricted redirect following or paste callback URLs into support requests.
+
 ## Tests
 
 From the repository root: `npm ci --ignore-scripts`, `npm run test:wizard`, then `cd worker && npm ci && npm run check && npm test`. The cryptography tests verify encrypted state, PKCE and compatibility with libsodium sealed boxes. They do not exercise real OAuth accounts. Cloudflare's free limits and upstream limits apply; monitor usage. Expired sessions are rejected immediately and cleaned hourly.

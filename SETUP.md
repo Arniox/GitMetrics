@@ -192,7 +192,7 @@ Review migration names and target database ID before confirming. Never delete pr
     Invoke-RestMethod "$workerUrl/health"
     npx wrangler secret list
 
-Expected: ok=True, oauthConfigured=True. All seven secret names should be present. This confirms configuration presence, not successful upstream authentication.
+Expected: ok=True, oauthConfigured=True. All seven secret names should be present. This confirms configuration presence, not successful upstream authentication. If GitHub authorizes successfully but the callback reports a provider connection error, pull and redeploy the latest Worker, then begin a fresh connection. Older Cloudflare compatibility dates reject fetch redirect:error; GitMetrics uses manual handling and explicitly blocks redirects. Never share a callback URL containing a code or state.
 
 ## 10. Restore OAuth credentials from encrypted storage
 
@@ -230,7 +230,7 @@ Run the local tests first from the repository root: `npm ci --ignore-scripts`, `
 4. Click Connect GitHub and authorize account access.
 5. Install the GitHub App on the test repository only, refresh the repository list, select that repository, then select one or more branches.
 6. Click Connect Discord and select the server and test channel in Discord’s native authorization dialog. Leave the optional message ID blank for this first installation.
-7. Configure widgets, appearance and refresh settings. Verify the preview updates when changing commit-message visibility, heatmap length and timezone.
+7. After both accounts and the repository/branches are connected, choose widgets, continue to appearance and refresh settings, then continue to installation. Verify the preview updates when changing commit-message visibility, heatmap length and timezone.
 8. Install the dashboard.
 9. Verify the generated GitHub Actions workflow and repository secret.
 10. Manually trigger the workflow.

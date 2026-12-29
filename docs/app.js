@@ -107,6 +107,9 @@ let session = null;
 let manualMode = false;
 let setupReady = false;
 let hostedTarget = null;
+let unlockedStep = 2;
+let installing = false;
+let installationComplete = false;
 const explicitManual = new URLSearchParams(location.search).get('manual') === '1';
 let accessibleRepos = [];
 let branchRequest = 0;
@@ -116,12 +119,15 @@ let wantedBranches = null;
 const automaticMode = () => !!session?.oauth && !manualMode;
 const selectedBranches = () => checked('branchOptions');
 const repoReady = () => !!$('repoSelect').value && branchesLoaded && selectedBranches().length > 0;
+const setupConnected = () =>
+  setupReady &&
+  (manualMode || (automaticMode() && session?.github && repoReady() && session?.discord));
 function updateSteps() {
   const automatic = automaticMode();
   $('automatic').hidden = !automatic;
   $('manualFields').hidden = !manualMode || !setupReady;
   $('manualNotice').hidden = !manualMode || !setupReady;
-  $('manualMode').hidden = !setupReady;
+  $('manualMode').hidden = !setupReady || installationComplete || installing;
   $('manualMode').textContent = manualMode
     ? session?.oauth || hostedTarget
       ? 'Use automatic setup'
@@ -135,11 +141,23 @@ function updateSteps() {
   $('discord').textContent = session?.discord
     ? 'Discord channel selected'
     : 'Connect Discord and choose channel';
+  const ready = setupConnected();
+  $('widgetsStep').hidden = !ready;
+  $('appearanceStep').hidden = !ready || unlockedStep < 3;
+  $('installStep').hidden = !ready || unlockedStep < 4;
+  $('continueAppearance').hidden = unlockedStep >= 3;
+  $('continueInstall').hidden = unlockedStep >= 4;
+  if (installationComplete || installing) {
+    $('github').disabled = true;
+    $('repoSelect').disabled = true;
+    $('refreshRepos').disabled = true;
+  }
   $('discordHint').textContent = session?.discord
     ? 'Your Discord server and channel are selected. Create a new dashboard or reuse an eligible webhook message.'
     : 'Discord will let you select a server and text channel. A permanent dashboard message will be created there.';
 }
 function saveDraft() {
+  if (installationComplete) return;
   try {
     const fields = {};
     for (const id of [
@@ -171,6 +189,7 @@ function saveDraft() {
         repo: $('repoSelect').value || wantedRepo,
         branches: branchesLoaded ? selectedBranches() : wantedBranches,
         manualMode,
+        unlockedStep,
       }),
     );
   } catch {
@@ -216,6 +235,7 @@ function restoreDraft() {
     wantedRepo = typeof draft.repo === 'string' ? draft.repo : '';
     wantedBranches = Array.isArray(draft.branches) ? draft.branches : null;
     manualMode = !!draft.manualMode;
+    if ([2, 3, 4].includes(draft.unlockedStep)) unlockedStep = draft.unlockedStep;
   } catch {
     /* Invalid or unavailable storage: use defaults. */
   }
@@ -366,6 +386,10 @@ function preview() {
   el('p', 'Updated automatically • illustrative data', p, 'small');
   $('install').disabled = !(
     automaticMode() &&
+    setupConnected() &&
+    unlockedStep >= 4 &&
+    !installing &&
+    !installationComplete &&
     repoReady() &&
     session?.github &&
     session?.discord &&
@@ -474,8 +498,20 @@ $('manualMode').onclick = () => {
     return;
   }
   manualMode = !manualMode;
+  unlockedStep = 2;
   preview();
   saveDraft();
+};
+function advanceStep(next, target) {
+  if (!setupConnected() || installationComplete || installing) return;
+  unlockedStep = Math.max(unlockedStep, next);
+  preview();
+  saveDraft();
+  $(target).scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+$('continueAppearance').onclick = () => advanceStep(3, 'appearanceStep');
+$('continueInstall').onclick = () => {
+  if (unlockedStep >= 3) advanceStep(4, 'installStep');
 };
 async function findHostedTarget() {
   try {
@@ -566,6 +602,14 @@ async function connect() {
   preview();
 }
 $('install').onclick = async () => {
+  if (
+    !setupConnected() ||
+    unlockedStep < 4 ||
+    installing ||
+    installationComplete ||
+    !automaticMode()
+  )
+    return;
   try {
     const c = valid(config());
     if (c.repositories.length !== 1 || c.mode !== 'combined')
@@ -585,7 +629,8 @@ $('install').onclick = async () => {
       )
     )
       return;
-    $('install').disabled = true;
+    installing = true;
+    preview();
     $('result').textContent = 'Installing…';
     const r = await request('/api/install', {
       method: 'POST',
@@ -601,7 +646,7 @@ $('install').onclick = async () => {
     const a = el('a', r.repository + ' Actions', $('result'));
     a.href = r.actions;
     void loadPublicStats();
-    session = null;
+    installationComplete = true;
     $('status').textContent = 'Setup complete. Refresh the page to start another dashboard.';
     try {
       sessionStorage.removeItem('gitmetrics-wizard-draft-v1');
@@ -609,6 +654,12 @@ $('install').onclick = async () => {
   } catch (e) {
     $('result').textContent = e.message;
   } finally {
+    installing = false;
+    if (!installationComplete && session?.oauth) {
+      $('github').disabled = false;
+      $('repoSelect').disabled = !accessibleRepos.length;
+      $('refreshRepos').disabled = false;
+    }
     preview();
   }
 };

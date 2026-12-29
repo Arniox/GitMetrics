@@ -120,7 +120,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section id="widgetsStep" hidden>
             <div class="section-title">
               <span class="step">2</span>
               <h2>Choose your widgets</h2>
@@ -139,8 +139,9 @@
               >Heatmap weeks<input id="weeks" type="number" min="1" max="26" step="1" value="12"
             /></label>
             <p class="small widget-hint" id="weeksHint" aria-live="polite"></p>
+            <button type="button" id="continueAppearance">Continue to appearance</button>
           </section>
-          <section>
+          <section id="appearanceStep" hidden>
             <div class="section-title">
               <span class="step">3</span>
               <h2>Make it yours</h2>
@@ -187,8 +188,9 @@
                 <option value="separate">Separate per repository</option>
               </select></label
             >
+            <button type="button" id="continueInstall">Continue to installation</button>
           </section>
-          <section>
+          <section id="installStep" hidden>
             <div class="section-title">
               <span class="step">4</span>
               <h2>Install your dashboard</h2>

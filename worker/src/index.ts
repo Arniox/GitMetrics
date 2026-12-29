@@ -1,5 +1,6 @@
 import { random, digest, encrypt, decrypt, seal } from './crypto';
 import { recordDashboard, installationTotals } from './public-stats';
+import { providerFetch, ProviderRequestError } from './provider';
 import { validate, type Config } from '../../src/config.js';
 import { workflow } from '../../src/workflow.js';
 
@@ -155,13 +156,13 @@ async function erase(e: Env, s: Stored) {
   await e.DB.prepare('DELETE FROM sessions WHERE id=?').bind(s.id).run();
 }
 async function provider(url: string, init: RequestInit = {}) {
-  let r: Response;
   try {
-    r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15000) });
-  } catch {
-    return fail('Provider connection failed; try again');
+    return await providerFetch(url, init);
+  } catch (error) {
+    return fail(
+      error instanceof ProviderRequestError ? error.message : 'Provider connection failed',
+    );
   }
-  return r;
 }
 async function response<T>(r: Response): Promise<T> {
   if (!r.ok) fail('Provider rejected request (HTTP ' + r.status + ')');

@@ -102,6 +102,8 @@ test('automatic setup gates GitHub, repo, branches and Discord; restores draft a
   assert.equal(signedOut.$('repoStep').hidden, true);
   assert.equal(signedOut.$('discordStep').hidden, true);
   assert.equal(signedOut.$('manualFields').hidden, true);
+  for (const id of ['widgetsStep', 'appearanceStep', 'installStep'])
+    assert.equal(signedOut.$(id).hidden, true);
   const signedIn = await pageFor(t, { ...status, github: true });
   const { $, input, window } = signedIn;
   assert.equal($('repoStep').hidden, false);
@@ -112,6 +114,7 @@ test('automatic setup gates GitHub, repo, branches and Discord; restores draft a
   input($('branchOptions').querySelector('input[value="feature/one"]'), true);
   assert.equal($('discordStep').hidden, false);
   assert.equal($('messageStep').hidden, true);
+  assert.equal($('widgetsStep').hidden, true);
   input($('title'), 'Saved draft');
   const connected = await pageFor(
     t,
@@ -124,12 +127,24 @@ test('automatic setup gates GitHub, repo, branches and Discord; restores draft a
     connected.$('branchOptions').querySelector('input[value="feature/one"]').checked,
     true,
   );
+  assert.equal(connected.$('widgetsStep').hidden, false);
+  assert.equal(connected.$('appearanceStep').hidden, true);
+  assert.equal(connected.$('installStep').hidden, true);
+  connected.$('continueAppearance').click();
+  assert.equal(connected.$('appearanceStep').hidden, false);
+  assert.equal(connected.$('installStep').hidden, true);
+  connected.$('continueInstall').click();
+  assert.equal(connected.$('installStep').hidden, false);
+  assert.equal(connected.$('install').disabled, false);
   connected.input(connected.$('existingMessageId'), '123456789012345678');
   await connected.$('install').onclick();
   assert.deepEqual(connected.posts[0].config.repositories, [
     { name: 'example/repo', branches: ['main', 'feature/one'] },
   ]);
   assert.equal(connected.posts[0].messageId, '123456789012345678');
+  assert.equal(connected.$('installStep').hidden, false);
+  assert.match(connected.$('result').textContent, /Installed!/);
+  assert.equal(connected.$('install').disabled, true);
 });
 
 test('blank message ID creates a dashboard; invalid message ID does not submit', async (t) => {
@@ -141,6 +156,8 @@ test('blank message ID creates a dashboard; invalid message ID does not submit',
   });
   input($('repoSelect'), 'example/repo');
   await tick();
+  $('continueAppearance').click();
+  $('continueInstall').click();
   input($('existingMessageId'), 'not-an-id');
   await $('install').onclick();
   assert.equal(posts.length, 0);
@@ -173,6 +190,11 @@ test('manual setup is an explicit choice, including Pages manual URL', async (t)
   assert.equal(offline.$('manualFields').hidden, true);
   offline.$('manualMode').click();
   assert.equal(offline.$('manualFields').hidden, false);
+  assert.equal(offline.$('widgetsStep').hidden, false);
+  assert.equal(offline.$('appearanceStep').hidden, true);
+  offline.$('continueAppearance').click();
+  offline.$('continueInstall').click();
+  assert.equal(offline.$('installStep').hidden, false);
   assert.equal(offline.$('modeField').hidden, false);
   assert.equal(offline.$('download').hidden, false);
   const pages = await pageFor(t, { oauth: false }, null, false, {
@@ -229,4 +251,25 @@ test('public installation counters render only valid server-provided numbers', a
     const bad = await pageFor(t, status, null, false, { stats });
     assert.equal(bad.$('publicStats').hidden, true);
   }
+});
+
+test('later steps disappear if repository/branch readiness is lost, and retain draft on reload', async (t) => {
+  const status = { oauth: true, github: true, discord: true, csrf: 'fixture' };
+  const first = await pageFor(t, status);
+  const { $, input, window } = first;
+  assert.equal($('widgetsStep').hidden, true);
+  input($('repoSelect'), 'example/repo');
+  await tick();
+  assert.equal($('widgetsStep').hidden, false);
+  $('continueAppearance').click();
+  $('continueInstall').click();
+  assert.equal($('installStep').hidden, false);
+  const draft = window.sessionStorage.getItem('gitmetrics-wizard-draft-v1');
+  const restored = await pageFor(t, status, draft);
+  assert.equal(restored.$('installStep').hidden, false);
+  restored.input(restored.$('branchOptions').querySelector('input[value=main]'), false);
+  assert.equal(restored.$('widgetsStep').hidden, true);
+  assert.equal(restored.$('appearanceStep').hidden, true);
+  assert.equal(restored.$('installStep').hidden, true);
+  assert.equal(restored.$('install').disabled, true);
 });
