@@ -241,10 +241,15 @@ async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discor
   if (
     !pending ||
     pending.provider !== kind ||
-    pending.state !== u.searchParams.get('state') ||
-    !code
+    pending.state !== u.searchParams.get('state')
   )
     fail('Invalid or expired OAuth authorization; restart setup');
+  if (u.searchParams.get('error')) {
+    delete s.data.oauth;
+    await save(e, s);
+    return redirect('/?oauth_error=cancelled&provider=' + kind);
+  }
+  if (!code) fail('Invalid or expired OAuth authorization; restart setup');
   // Consume the state atomically before exchanging code. A concurrent replay fails the CAS.
   delete s.data.oauth;
   await save(e, s);
@@ -276,8 +281,14 @@ async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discor
     ),
   );
   if (!result.access_token) fail('Authorization failed');
-  if (gh) s.data.github = result.access_token;
-  else {
+  if (gh) {
+    const me = await response<{ id?: number }>(await gh(result.access_token, '/user'));
+    if (!Number.isSafeInteger(me.id) || (me.id ?? 0) <= 0) fail('Could not verify GitHub account');
+    const user = String(me.id);
+    if (s.data.githubUser && s.data.githubUser !== user) delete s.data.discord;
+    s.data.githubUser = user;
+    s.data.github = result.access_token;
+  } else {
     const hook = result.webhook;
     if (!hook) return fail('No channel was selected');
     webhook(hook.url);
@@ -510,45 +521,71 @@ export default {
           );
           branches.push(...items.map((item) => item.name));
           if (items.length < 100) break;
-          if (page === 10) return fail('Repository has more than 1000 branches; use manual setup');
+          if (branches.length > 1000) break;
         }
-        return json({ branches, defaultBranch: repo.branch });
+        return json(branches);
       }
-      const m = /^\/oauth\/(github|discord)\/(start|callback)$/.exec(path);
-      if (m && r.method === 'GET') {
-        await rate(e, r, 'oauth', 20);
-        const kind = m[1] as 'github' | 'discord';
-        if (m[2] === 'start') {
-          if (u.searchParams.get('csrf') !== s.data.csrf) return fail('Invalid session');
-          return oauthStart(e, s, kind);
-        }
-        return await oauthCallback(e, s, u, kind);
+      if (path === '/api/rate' && r.method === 'POST') {
+        if (!s.data.github) return fail('Connect GitHub first');
+        await rate(e, r, 'install', 5);
+        return json({ ok: true });
       }
       if (path === '/api/install' && r.method === 'POST') {
-        if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)
-          return fail('Invalid session');
-        await rate(e, r, 'install', 5);
-        return await install(e, s, r);
+        return install(e, s, r);
       }
-      return json({ error: 'Not found' }, 404);
-    } catch (err) {
-      return json(
-        {
-          error:
-            err instanceof PublicError
-              ? err.message
-              : 'Setup failed; check configuration and try again',
-        },
-        400,
-      );
+      if (path === '/api/refresh' && r.method === 'POST') {
+        if (!s.data.github) return fail('Connect GitHub first');
+        const token = s.data.github;
+        const repo = (await repos(token)).find((x) => x.name === u.searchParams.get('repository'));
+        if (!repo) return fail('Choose an authorized repository you administer');
+        const base = '/repos/' + repo.name,
+          file = base + '/contents/.github/workflows/gitmetrics.yml';
+        const [workflowFile, secret] = await Promise.all([
+          gh(token, file),
+          gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK'),
+        ]);
+        if (workflowFile.status === 404) return fail('Workflow not found; has GitMetrics been installed?');
+        if (secret.status === 404) return fail('Webhook secret not found; re-install GitMetrics');
+        return json({ ok: true });
+      }
+      if (path === '/api/uninstall' && r.method === 'POST') {
+        if (!s.data.github) return fail('Connect GitHub first');
+        await rate(e, r, 'uninstall', 5);
+        const token = s.data.github;
+        const repo = (await repos(token)).find((x) => x.name === u.searchParams.get('repository'));
+        if (!repo) return fail('Choose an authorized repository you administer');
+        s.data.busy = true;
+        await save(e, s);
+        try {
+          await response(
+            await gh(token, '/repos/' + repo.name + '/actions/secrets/GITMETRICS_WEBHOOK', {
+              method: 'DELETE',
+            }),
+          );
+          await response(
+            await gh(token, '/repos/' + repo.name + '/contents/.github/workflows/gitmetrics.yml', {
+              method: 'DELETE',
+            }),
+          );
+        } catch {
+          fail('Failed to remove GitMetrics artifacts; uninstall manually and try again');
+        }
+        await erase(e, s);
+        s.data.busy = false;
+        return json(
+          { ok: true, message: 'GitMetrics uninstalled; dashboard will be removed shortly' },
+          200,
+          { 'Set-Cookie': cookie('', 0) },
+        );
+      }
+      return fail('Not found', 404);
+    } catch (error) {
+      if (error instanceof PublicError) return json({ error: error.message }, 400);
+      if (error instanceof Error) {
+        console.error(error);
+        return json({ error: 'Internal server error' }, 500);
+      }
+      return json({ error: 'Unknown error' }, 500);
     }
   },
-  async scheduled(_event: ScheduledController, e: Env) {
-    const now = Date.now();
-    await e.DB.batch([
-      e.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now),
-      e.DB.prepare('DELETE FROM rate_limits WHERE expires<?').bind(now),
-      e.DB.prepare('DELETE FROM install_locks WHERE expires<?').bind(now),
-    ]);
-  },
-} satisfies ExportedHandler<Env>;
+};
