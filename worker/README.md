@@ -1,5 +1,7 @@
 # Hosted GitMetrics setup
 
+See the detailed [deployment and maintenance guide](../SETUP.md) for current setup fields, Windows credential storage, account isolation and production troubleshooting.
+
 Cloudflare Workers serves the setup wizard and OAuth endpoints on the same HTTPS origin. D1 stores short-lived AES-GCM encrypted setup sessions, rate counters and installation locks. The database is not needed by the installed GitHub Action. Deploy using the Free plan within its usage limits.
 
 ## Deploy a new Worker
@@ -24,7 +26,7 @@ Record the resulting HTTPS Worker origin, e.g. `https://gitmetrics-setup.example
 
 ## Register the apps
 
-Create a public [GitHub App](https://github.com/settings/apps/new). Use the Worker HTTPS origin for its homepage, and `<origin>/oauth/github/callback` as the user authorization callback. Disable webhook delivery (not used), leave request user authorization during installation unchecked, keep user token expiration enabled, and allow installation on any account. Set repository permissions: Contents read/write, Workflows read/write, Secrets read/write (Metadata read is automatic). No organization or account permissions are needed. Do not create or upload a private key: the service uses the signed-in user's access token. Install the app only on selected repositories. Note the app slug, client ID and generate a client secret.
+Create a public [GitHub App](https://github.com/settings/apps/new). Use the Worker HTTPS origin for its homepage, and `<origin>/oauth/github/callback` as the user authorization callback. Disable webhook delivery (not used), leave request user authorization during installation unchecked, keep user token expiration enabled, and allow installation on any account. Set repository permissions: Contents read/write, Workflows read/write, Secrets read/write (Metadata read is automatic). No organization or account permissions are needed. If GitHub requires a private key before installation, generate it and store it securely outside the repository. Do not upload it to the Worker: the service uses the signed-in user's access token. Install the app only on selected repositories. Note the app slug, client ID and generate a client secret.
 
 Create a [Discord application](https://discord.com/developers/applications) and add `<origin>/oauth/discord/callback` under OAuth2 redirects. Note its client ID and client secret. The Worker requests only `webhook.incoming`; no bot token is needed.
 
