@@ -480,8 +480,10 @@ async function loadRepos() {
       $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
     $('repoHint').textContent = accessibleRepos.length
       ? 'Choose a repository you administer.'
-      : 'No repositories available yet. Choose repositories on GitHub, then return to this tab.';
+      : 'No repositories available yet. Open Manage repository access below to choose repositories on GitHub.';
     $('repoSelect').disabled = !accessibleRepos.length;
+    $('repoAccessOptions').hidden = !session?.appInstallUrl;
+    $('repoAccessOptions').open = accessibleRepos.length === 0;
     if (accessibleRepos.some((r) => r.name === wantedRepo)) {
       $('repoSelect').value = wantedRepo;
       await loadBranches(wantedRepo, wantedBranches);
@@ -491,6 +493,8 @@ async function loadRepos() {
     }
   } catch (error) {
     $('repoHint').textContent = 'Could not load repositories: ' + error.message;
+    $('repoAccessOptions').hidden = !session?.appInstallUrl;
+    $('repoAccessOptions').open = true;
   } finally {
     repoLoadInProgress = false;
   }
@@ -706,6 +710,8 @@ $('install').onclick = async () => {
     if (!installationComplete && session?.oauth) {
       $('github').disabled = false;
       $('repoSelect').disabled = !accessibleRepos.length;
+      $('repoAccessOptions').hidden = !session?.appInstallUrl;
+      $('repoAccessOptions').open = accessibleRepos.length === 0;
       $('refreshRepos').disabled = false;
     }
     preview();

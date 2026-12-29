@@ -329,8 +329,9 @@ test('connected GitHub prioritizes repository access and refreshes when returnin
   assert.equal($('githubConnectStep').hidden, true);
   assert.equal($('githubAccountOptions').hidden, false);
   assert.equal($('githubAccountOptions').open, false);
-  assert.match($('installApp').textContent, /Choose repositories/);
-  assert.match($('repoAccessHelp').textContent, /GitHub also requires/);
+  assert.match($('installApp').textContent, /Manage repositories/);
+  assert.match($('repoAccessHelp').textContent, /Choose which repositories/);
+  assert.equal($('repoAccessOptions').open, true);
   assert.equal($('repoSelect').disabled, true);
   assert.match($('repoHint').textContent, /No repositories/);
   $('installApp').dispatchEvent(
@@ -340,6 +341,7 @@ test('connected GitHub prioritizes repository access and refreshes when returnin
   window.dispatchEvent(new window.Event('focus'));
   await tick();
   assert.equal($('repoSelect').disabled, false);
+  assert.equal($('repoAccessOptions').open, false);
   assert.ok([...$('repoSelect').options].some((option) => option.value === 'example/repo'));
   assert.equal(requests.filter((path) => path === '/api/repos').length, 2);
 });

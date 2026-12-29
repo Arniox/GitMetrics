@@ -70,34 +70,32 @@
                 </details>
               </div>
               <div id="repoStep" hidden>
-                <h3>Choose repository access</h3>
-                <p class="small" id="repoAccessHelp">
-                  Your GitHub account is connected. GitHub also requires you to install the app and
-                  choose which repositories it can access. This opens GitHub in a new tab.
-                </p>
-                <div class="actions">
-                  <a
-                    id="installApp"
-                    class="primary-link"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    hidden
-                    >Choose repositories on GitHub</a
-                  >
-                  <button type="button" class="secondary" id="refreshRepos" hidden>
-                    Refresh repository list
-                  </button>
-                </div>
-                <p class="small" id="repoReturnHint">
-                  After saving on GitHub, return here. The list will refresh automatically; you can
-                  also refresh it manually.
-                </p>
                 <label
                   >Repository<select id="repoSelect" disabled>
                     <option value="">Choose repository</option>
                   </select></label
                 >
-                <p class="small" id="repoHint" role="status"></p>
+                <p class="small" id="repoHint" role="status">Loading repositories…</p>
+                <details id="repoAccessOptions" hidden>
+                  <summary>Manage repository access</summary>
+                  <p class="small" id="repoAccessHelp">
+                    Choose which repositories GitMetrics can access in GitHub. Return to this tab
+                    after saving; the list will refresh automatically.
+                  </p>
+                  <div class="actions">
+                    <a
+                      id="installApp"
+                      class="primary-link"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      hidden
+                      >Manage repositories on GitHub</a
+                    >
+                    <button type="button" class="secondary" id="refreshRepos" hidden>
+                      Refresh repository list
+                    </button>
+                  </div>
+                </details>
                 <div id="branchStep" hidden>
                   <h3>Branches to track</h3>
                   <p class="small" id="branchHint" role="status"></p>
