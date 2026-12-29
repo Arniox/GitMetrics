@@ -4,7 +4,7 @@
 
 ![Example dashboard, dark theme](examples/dashboard-dark.png)
 
-[Light theme preview](examples/dashboard-light.png) · [Setup wizard](https://arniox.github.io/GitMetrics/) · [MIT license](LICENSE) · [Deployment and maintenance guide](SETUP.md)
+[Light theme preview](examples/dashboard-light.png) · [Setup wizard](https://arniox.github.io/GitMetrics/) · [MIT license](LICENSE) · [Deployment and maintenance guide](SETUP.md) · [Terms of Service](https://arniox.github.io/GitMetrics/terms.html) · [Privacy Policy](https://arniox.github.io/GitMetrics/privacy.html)
 
 ## Quick start
 

@@ -315,3 +315,56 @@ button.compact {
   font-size: 12px;
   padding: 5px 8px;
 }
+
+/* Legal pages share the wizard's typography and palette. */
+main.legal {
+  max-width: 900px;
+  overflow-wrap: anywhere;
+}
+.legal h1 {
+  font-size: clamp(32px, 5vw, 48px);
+}
+.legal h2 {
+  margin-top: 32px;
+  font-size: 22px;
+}
+.legal p,
+.legal li,
+.legal td {
+  color: #c6d1df;
+}
+.legal a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.legal li + li {
+  margin-top: 8px;
+}
+.legal .legal-date {
+  color: #a9b8c9;
+  font-size: 14px;
+}
+.legal-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.legal-table th,
+.legal-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 12px;
+  border: 1px solid #2b3544;
+}
+.legal-table th {
+  background: #18202d;
+}
+.legal-table th[scope='row'] {
+  width: 25%;
+}
+@media (max-width: 540px) {
+  .legal-table th,
+  .legal-table td {
+    padding: 8px;
+    font-size: 13px;
+  }
+}

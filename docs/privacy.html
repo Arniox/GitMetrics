@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="How GitMetrics processes and protects information, and how to request deletion."
+    />
+    <title>Privacy Policy | GitMetrics</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><span class="logo" aria-hidden="true">▥</span>GitMetrics</a>
+      <a href="./">Setup wizard</a>
+    </header>
+    <main class="legal">
+      <h1>Privacy Policy</h1>
+      <p class="legal-date">
+        Effective and last updated: <time datetime="2026-12-29">29 December 2026</time>
+      </p>
+      <p>
+        This policy explains how the official GitMetrics setup service, maintained by Arniox,
+        processes information and how you can control it. It also explains what happens after you
+        install the GitMetrics Action. Third-party self-hosted copies may have different practices.
+      </p>
+      <h2>1. Information processed and why</h2>
+      <table class="legal-table">
+        <thead>
+          <tr>
+            <th scope="col">Information</th>
+            <th scope="col">Purpose and handling</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">GitHub authorization</th>
+            <td>
+              When you connect through OAuth, the hosted service receives a temporary user access
+              token and queries the app installations, permitted repositories, repository names,
+              visibility, administrative permissions, default branches and branch names needed to
+              show eligible options and install the workflow. It does not collect your GitHub
+              password.
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Discord authorization</th>
+            <td>
+              The service requests the <code>webhook.incoming</code> OAuth scope. It receives an
+              OAuth token during the exchange and a webhook URL, server ID and channel ID for the
+              destination you authorize. The OAuth access token is not retained in the setup
+              session; the webhook credential and destination IDs are retained temporarily. It does
+              not request access to your Discord profile, friends, direct messages or channel
+              history.
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Configuration and message IDs</th>
+            <td>
+              Your selected repository, branches, widgets, filters, timezone, theme, schedule and
+              optional message ID are used to generate a workflow. If you specify a message ID, the
+              service requests that message via the selected webhook to verify access. Otherwise it
+              creates a placeholder. It does not store a copy of channel history.
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Session and abuse prevention</th>
+            <td>
+              A session identifier, OAuth state, security verifiers, encrypted setup state and
+              short-lived rate limits prevent unauthorized requests and duplicate installs. The
+              Worker uses the connecting IP address to compute a keyed hash for rate limiting; raw
+              IP addresses are not written to its rate-limit table. Hosting providers may separately
+              process connection and diagnostic metadata.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <h2>2. Repository data and dashboards</h2>
+      <p>
+        The hosted wizard does not clone your repository history. After installation, GitHub Actions
+        runs the GitMetrics code within your GitHub runner. It reads the selected Git history,
+        including commit timestamps, hashes, author identities, commit messages and file-change
+        statistics, as needed to compute and render the selected metrics. The workflow sends the
+        dashboard image and/or embed to the Discord webhook you authorized. Depending on settings,
+        the dashboard may reveal repository names, commit links, activity counts and commit
+        messages. Commit message display is off by default. The dashboard is visible to people with
+        access to the selected Discord channel. Review selections carefully before sharing private
+        repository activity.
+      </p>
+      <h2>3. Where information goes</h2>
+      <ul>
+        <li>
+          <strong>Cloudflare:</strong> hosts the setup wizard, server endpoints and D1 temporary
+          session database. The service uses encrypted session storage.
+        </li>
+        <li>
+          <strong>GitHub:</strong> supplies authorization and repository metadata, stores the
+          generated workflow and encrypted Actions webhook secret, and runs the dashboard workflow.
+          Repository workflow settings and GitHub log or artifact retention are governed by GitHub
+          and your account settings.
+        </li>
+        <li>
+          <strong>Discord:</strong> supplies the authorization and webhook interface, receives the
+          dashboard data, and hosts the resulting message in your chosen channel.
+        </li>
+      </ul>
+      <p>
+        These providers may process information internationally and have their own privacy
+        practices:
+        <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>,
+        <a
+          href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+          >GitHub Privacy Statement</a
+        >, and <a href="https://discord.com/privacy">Discord Privacy Policy</a>. GitMetrics does not
+        sell personal information, use Discord API data for advertising, or use your repository or
+        Discord data to train AI models. Information may be disclosed when legally required or to
+        the extent necessary to respond to a security incident or an authorized deletion request.
+      </p>
+      <h2>4. Cookies and browser storage</h2>
+      <p>
+        The hosted wizard uses a necessary, short-lived secure HTTP-only cookie to associate your
+        browser with its setup session. Browser session storage preserves configuration choices
+        across authorization redirects, including repository and branch selections and an optional
+        message ID, but not OAuth access tokens or webhook secrets. That draft is removed after a
+        successful installation and can otherwise be cleared by closing the tab or clearing site
+        data. The GitMetrics pages do not include advertising trackers or third-party analytics
+        scripts.
+      </p>
+      <h2>5. Retention and security</h2>
+      <ul>
+        <li>
+          Hosted setup sessions expire 30 minutes after creation. Expired sessions are immediately
+          rejected; scheduled cleanup runs hourly. Successful installation removes the active
+          session and clears its session cookie.
+        </li>
+        <li>
+          Rate-limit keys and counters expire in roughly 10–20 minutes. Installation locks expire
+          after approximately three minutes and are cleared when the installation finishes or
+          through scheduled cleanup. Expired records are removed by the hourly cleanup.
+        </li>
+        <li>
+          These are live application database retention periods. Infrastructure backups, recovery
+          features, and provider logs may retain data longer under the providers' own retention
+          arrangements.
+        </li>
+        <li>
+          The generated workflow, configuration, Actions secret and Discord message remain in your
+          accounts until removed. A successful setup does not erase those resources.
+        </li>
+      </ul>
+      <p>
+        GitMetrics uses HTTPS, encrypted temporary session data and GitHub's encrypted repository
+        secret interface. No system is completely secure. Keep your webhook tokens private and
+        delete or rotate a webhook if it is exposed.
+      </p>
+      <h2 id="remove-data">6. Stop updates and remove your data</h2>
+      <ol>
+        <li>
+          In the repository's Actions settings, disable or delete the GitMetrics workflow. For
+          permanent removal, delete its workflow file (normally
+          <code>.github/workflows/gitmetrics.yml</code>) and its associated Actions secrets,
+          including <code>GITMETRICS_WEBHOOK</code> if no other dashboard depends on it.
+        </li>
+        <li>
+          In Discord, delete the dashboard message and remove the webhook from the channel or server
+          integration settings if no other dashboard depends on it.
+        </li>
+        <li>
+          Revoke GitMetrics authorization in Discord's Authorized Apps settings and GitHub's
+          Applications settings; uninstall or restrict the GitMetrics GitHub App as appropriate.
+        </li>
+        <li>
+          Close the setup tab or clear its site data to discard locally stored choices. Any
+          remaining active hosted setup session expires automatically.
+        </li>
+      </ol>
+      <p>
+        Revocation and local browser storage removal do not automatically erase a previously
+        installed workflow or posted message. Administrators may need to perform these steps. GitHub
+        and Discord control their own logs, copies and backups.
+      </p>
+      <h2>7. Your privacy rights and requests</h2>
+      <p>
+        You may request access to, correction of, or deletion of personal and API data held by the
+        official GitMetrics service. Depending on applicable law, you may also have rights to
+        restrict or object to processing, withdraw consent, or obtain a copy of your data. To make a
+        request, contact Arniox through the
+        <a href="https://github.com/Arniox/GitMetrics/issues">project issue tracker</a> and ask for
+        a private follow-up. That tracker is public: do not post personal information, credentials,
+        session identifiers, webhook URLs or private repository data. The maintainer may need to
+        confirm your authority privately before responding. Requests will be addressed promptly,
+        subject to legal retention obligations. For provider-held data, you can also use the
+        providers' own privacy request mechanisms.
+      </p>
+      <h2>8. Changes and contact</h2>
+      <p>
+        Updates to this policy will be published at this URL with an updated date. For privacy,
+        security, or other questions, contact the maintainer as described above. If applicable, New
+        Zealand users may also contact the
+        <a href="https://www.privacy.org.nz/">Office of the Privacy Commissioner</a> about
+        unresolved privacy concerns. See also the <a href="./terms.html">Terms of Service</a>.
+      </p>
+    </main>
+    <footer>
+      GitMetrics · <a href="./terms.html">Terms of Service</a> ·
+      <a href="./privacy.html">Privacy Policy</a> ·
+      <a href="https://github.com/Arniox/GitMetrics">Source code</a>
+    </footer>
+  </body>
+</html>

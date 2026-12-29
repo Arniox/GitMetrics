@@ -72,6 +72,8 @@ If GitHub displays a registration banner requiring a private key for app install
 ## 4. Discord application
 
 Application name: GitMetrics
+Terms of Service URL (Discord Developer Portal): https://arniox.github.io/GitMetrics/terms.html
+Privacy Policy URL (Discord Developer Portal): https://arniox.github.io/GitMetrics/privacy.html
 Developer portal: https://discord.com/developers/applications
 OAuth2 redirect: https://gitmetrics-setup.gitmetrics.workers.dev/oauth/discord/callback
 OAuth2 scope: webhook.incoming
