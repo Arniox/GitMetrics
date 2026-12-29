@@ -117,7 +117,12 @@ test('PNG rendering valid PNG and embedded data configurable', async () => {
   );
   const info = await sharp(png).metadata();
   assert.equal(info.format, 'png');
-  assert.equal(info.width, 1024);
+  assert.equal(info.width, 2048);
+  for (const imageWidth of [1024, 1536, 3072] as const) {
+    const result = await render('Resolution', [], { imageWidth, sections: [] }, now);
+    assert.equal((await sharp(result).metadata()).width, imageWidth);
+  }
+  assert.throws(() => validate({ imageWidth: 999 as 1024 }), /image width/);
   const obj = embed(
     'Example',
     [sample(now)],
@@ -150,6 +155,30 @@ test('Discord edits existing message with multipart replacement and no mentions'
       assert.equal(payload.embeds.length, 1);
       return new Response('{}');
     },
+  );
+  assert.equal(calls, 1);
+});
+test('deleted Discord dashboard is reported with a safe recovery path', async () => {
+  let calls = 0;
+  await assert.rejects(
+    () =>
+      publish(
+        'https://discord.com/api/webhooks/123/token',
+        '123456789012345678',
+        'Test',
+        [],
+        {},
+        now,
+        Buffer.from('png'),
+        async () => {
+          calls++;
+          return new Response(JSON.stringify({ code: 10008 }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      ),
+    /message was deleted.*replace deleted message/,
   );
   assert.equal(calls, 1);
 });

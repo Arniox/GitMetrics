@@ -21,16 +21,20 @@ const allowed = new Set([
   'heatmapWeeks',
   'periods',
   'discordDisplay',
+  'imageWidth',
 ]);
 
-export function parseExistingDashboard(content: string, repository: string) {
+export function parseExistingDashboard(content: string, repository: string, dashboardId = '') {
   if (content.length > 50000) throw Error('Workflow is too large for automatic editing');
   const ref = content.match(/^      - uses: Arniox\/GitMetrics@([^\r\n]+)$/m)?.[1];
   const encoded = content.match(/^          config-base64: '([A-Za-z0-9+/=]+)'$/m)?.[1];
   const rawIds = content.match(/^          message-ids: '([^']+)'$/m)?.[1];
+  const secretName = content.match(
+    /^          webhook: \${{ secrets\.(GITMETRICS_WEBHOOK(?:_[A-F0-9]{16})?) }}$/m,
+  )?.[1];
   const cron = content.match(/^    - cron: '([^']+)'$/m)?.[1];
   const minutes = cron && schedules[cron];
-  if (!ref || !encoded || !rawIds || !minutes)
+  if (!ref || !encoded || !rawIds || !minutes || !secretName)
     throw Error('This workflow is not a supported GitMetrics-generated workflow');
   let config: Config;
   let ids: Record<string, string>;
@@ -55,8 +59,8 @@ export function parseExistingDashboard(content: string, repository: string) {
     !/^\d{15,22}$/.test(ids.combined ?? '')
   )
     throw Error('This dashboard requires manual editing');
-  const canonical = workflow(config, ids, minutes, ref);
+  const canonical = workflow(config, ids, minutes, ref, dashboardId, secretName);
   if (content.replace(/\r\n/g, '\n').replace(/\n+$/, '\n') !== canonical)
     throw Error('This workflow was customized and cannot be safely edited automatically');
-  return { config, ids, minutes };
+  return { config, ids, minutes, secretName };
 }

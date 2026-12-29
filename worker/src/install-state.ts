@@ -1,4 +1,13 @@
-export type PendingInstall = { repository: string; messageId?: string; webhookHash?: string };
+export type PendingInstall = {
+  repository: string;
+  messageId?: string;
+  webhookHash?: string;
+  dashboardId?: string;
+  operation?: 'move';
+  target?: string;
+  destinationSecret?: string;
+  secretWritten?: boolean;
+};
 
 // Bind saved placeholders to the originating webhook and repository; never infer
 // that an existing GitHub secret belongs to the current session.
@@ -8,6 +17,8 @@ export function selectPending(
   webhookHash: string,
   requestedId?: string,
 ): PendingInstall {
+  if (pending?.operation)
+    throw Error('A dashboard move is pending; finish it before creating another dashboard');
   if (pending?.messageId) {
     if (
       pending.repository.toLowerCase() !== repository.toLowerCase() ||

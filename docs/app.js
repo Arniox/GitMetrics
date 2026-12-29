@@ -119,6 +119,9 @@ let repoLoadInProgress = false;
 let wantedRepo = '';
 let wantedBranches = null;
 let existingDashboard = null;
+let wantedDashboard = null;
+let movingDashboard = false;
+let moveDiscordReady = false;
 let dashboardCheck = 0;
 let dashboardReady = false;
 const automaticMode = () => !!session?.oauth && !manualMode;
@@ -131,7 +134,8 @@ const setupConnected = () =>
       session?.github &&
       repoReady() &&
       dashboardReady &&
-      (existingDashboard || session?.discord)));
+      ((existingDashboard && (!movingDashboard || moveDiscordReady)) ||
+        (!existingDashboard && session?.discord))));
 function updateSteps() {
   const automatic = automaticMode();
   $('automatic').hidden = !automatic;
@@ -148,9 +152,15 @@ function updateSteps() {
   $('repoStep').hidden = !automatic || !session?.github;
   $('branchStep').hidden = !automatic || !$('repoSelect').value;
   $('dashboardStatus').hidden = !automatic || !$('repoSelect').value;
-  $('discordStep').hidden = !automatic || !repoReady() || !dashboardReady || !!existingDashboard;
+  $('discordStep').hidden =
+    !automatic || !repoReady() || !dashboardReady || (!!existingDashboard && !movingDashboard);
+  $('moveDashboard').hidden =
+    !automatic || !dashboardReady || !existingDashboard || installationComplete;
+  $('moveDashboard').textContent = movingDashboard
+    ? 'Cancel channel change'
+    : 'Change channel or replace deleted message';
   $('install').textContent = existingDashboard ? 'Save dashboard changes' : 'Install automatically';
-  $('messageStep').hidden = !automatic || !repoReady() || !session?.discord;
+  $('messageStep').hidden = !automatic || !repoReady() || !session?.discord || !!existingDashboard;
   $('discord').disabled = !automatic || !session?.github || !repoReady();
   $('discord').textContent = session?.discord
     ? 'Reconnect Discord and choose channel'
@@ -184,6 +194,7 @@ function saveDraft() {
       'title',
       'theme',
       'discordDisplay',
+      'imageWidth',
       'minutes',
       'timezone',
       'exclude',
@@ -204,6 +215,9 @@ function saveDraft() {
         metrics: checked('metrics'),
         periods: checked('periods'),
         repo: $('repoSelect').value || wantedRepo,
+        dashboard: wantedDashboard,
+        movingDashboard,
+        moveDiscordReady,
         branches: branchesLoaded ? selectedBranches() : wantedBranches,
         manualMode,
         unlockedStep,
@@ -227,6 +241,7 @@ function restoreDraft() {
           'title',
           'theme',
           'discordDisplay',
+          'imageWidth',
           'minutes',
           'timezone',
           'exclude',
@@ -251,6 +266,9 @@ function restoreDraft() {
           input.checked = draft[id].includes(input.value);
     }
     wantedRepo = typeof draft.repo === 'string' ? draft.repo : '';
+    wantedDashboard = typeof draft.dashboard === 'string' ? draft.dashboard : null;
+    movingDashboard = draft.movingDashboard === true;
+    moveDiscordReady = draft.moveDiscordReady === true;
     wantedBranches = Array.isArray(draft.branches) ? draft.branches : null;
     manualMode = !!draft.manualMode;
     if ([2, 3, 4].includes(draft.unlockedStep)) unlockedStep = draft.unlockedStep;
@@ -259,6 +277,10 @@ function restoreDraft() {
   }
 }
 restoreDraft();
+if (new URLSearchParams(location.search).get('connected') === 'discord' && movingDashboard) {
+  moveDiscordReady = true;
+  history.replaceState({}, '', location.pathname);
+}
 if (explicitManual) manualMode = true;
 
 function config() {
@@ -273,6 +295,7 @@ function config() {
     title: $('title').value.trim() || undefined,
     timezone: $('timezone').value,
     discordDisplay: $('discordDisplay').value,
+    imageWidth: Number($('imageWidth').value),
     theme:
       $('theme').value === 'custom'
         ? Object.fromEntries(Object.keys(defaults).map((k) => [k, $('color-' + k).value]))
@@ -580,6 +603,7 @@ function applyExistingConfig(config, minutes) {
   $('title').value = config.title ?? '';
   $('minutes').value = String(minutes);
   $('discordDisplay').value = config.discordDisplay ?? 'embed';
+  $('imageWidth').value = String(config.imageWidth ?? 2048);
   const zone = config.timezone ?? 'UTC';
   if (![...$('timezone').options].some((option) => option.value === zone))
     $('timezone').append(new Option(zone, zone));
@@ -603,35 +627,73 @@ async function loadSelectedRepo(repo, previous = null) {
   const requestId = ++dashboardCheck;
   existingDashboard = null;
   dashboardReady = false;
-  $('dashboardStatus').textContent = repo ? 'Checking for an existing dashboard…' : '';
+  $('dashboardPicker').hidden = true;
+  $('dashboardStatus').textContent = repo ? 'Checking dashboards…' : '';
   preview();
   if (!repo) {
     await loadBranches('');
     return;
   }
   try {
-    const result = await request('/api/dashboard?repository=' + encodeURIComponent(repo));
+    const result = await request('/api/dashboards?repository=' + encodeURIComponent(repo));
     if (requestId !== dashboardCheck) return;
-    if (result.exists) {
-      existingDashboard = { sha: result.sha, repository: repo };
-      applyExistingConfig(result.config, result.minutes);
-      previous = result.config.repositories?.[0]?.branches ?? null;
+    const select = $('dashboardSelect');
+    select.replaceChildren();
+    select.append(new Option('Create a new dashboard', '__new'));
+    for (const item of result.dashboards)
+      select.append(new Option(item.title, item.id || '__legacy'));
+    const selected =
+      wantedDashboard && [...select.options].some((o) => o.value === wantedDashboard)
+        ? wantedDashboard
+        : result.dashboards.length
+          ? result.dashboards[0].id || '__legacy'
+          : '__new';
+    select.value = selected;
+    wantedDashboard = selected;
+    $('dashboardPicker').hidden = false;
+    if (selected !== '__new') {
+      const id = selected === '__legacy' ? '' : selected;
+      const dashboard = await request(
+        '/api/dashboard?repository=' + encodeURIComponent(repo) + '&id=' + encodeURIComponent(id),
+      );
+      if (requestId !== dashboardCheck) return;
+      if (!dashboard.exists) throw Error('Dashboard is no longer available');
+      existingDashboard = { sha: dashboard.sha, repository: repo, id };
+      applyExistingConfig(dashboard.config, dashboard.minutes);
+      previous = dashboard.config.repositories?.[0]?.branches ?? null;
+      if (movingDashboard && moveDiscordReady) {
+        restoreDraft();
+        moveDiscordReady = true;
+        previous = wantedBranches ?? previous;
+      }
       $('dashboardStatus').textContent =
-        'Existing dashboard found. Edit its settings below; the current Discord message and webhook will be kept.';
+        'Existing dashboard found. Save changes to update its current message.';
     } else {
-      $('dashboardStatus').textContent =
-        'No existing dashboard found. Connect Discord to create one.';
+      $('dashboardStatus').textContent = 'Connect Discord to create a new dashboard.';
     }
     dashboardReady = true;
     await loadBranches(repo, previous);
   } catch (error) {
     if (requestId !== dashboardCheck) return;
-    $('dashboardStatus').textContent = 'Cannot edit this dashboard automatically: ' + error.message;
+    $('dashboardStatus').textContent = 'Cannot load dashboards: ' + error.message;
     dashboardReady = false;
     await loadBranches('');
   }
   preview();
 }
+$('dashboardSelect').onchange = () => {
+  wantedDashboard = $('dashboardSelect').value;
+  movingDashboard = false;
+  moveDiscordReady = false;
+  saveDraft();
+  loadSelectedRepo($('repoSelect').value);
+};
+$('moveDashboard').onclick = () => {
+  movingDashboard = !movingDashboard;
+  moveDiscordReady = false;
+  preview();
+  saveDraft();
+};
 async function loadRepos() {
   if (repoLoadInProgress) return;
   repoLoadInProgress = true;
@@ -668,6 +730,9 @@ async function loadRepos() {
 }
 $('repoSelect').onchange = () => {
   wantedRepo = $('repoSelect').value;
+  wantedDashboard = null;
+  movingDashboard = false;
+  moveDiscordReady = false;
   wantedBranches = null;
   renderRepoOptions();
   loadSelectedRepo(wantedRepo);
@@ -855,9 +920,13 @@ $('install').onclick = async () => {
     if (messageId && !/^\d{15,22}$/.test(messageId))
       throw Error('Enter a valid Discord message ID or leave it blank');
     const prompt = existingDashboard
-      ? 'Save these settings to the existing dashboard workflow in ' +
+      ? (movingDashboard
+          ? 'Create a replacement message in the selected Discord channel and update the dashboard in '
+          : 'Save these settings to the existing dashboard workflow in ') +
         c.repositories[0].name +
-        '? The existing Discord message and webhook will be kept.'
+        (movingDashboard
+          ? '? The previous Discord message will remain.'
+          : '? The existing Discord message and webhook will be kept.')
       : 'Install a new workflow and secret on ' +
         c.repositories[0].name +
         (messageId
@@ -873,7 +942,7 @@ $('install').onclick = async () => {
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf },
       body: JSON.stringify({
         repository: c.repositories[0].name,
-        ...(editing ? { sha: editing.sha } : {}),
+        ...(editing ? { sha: editing.sha, dashboardId: editing.id, move: movingDashboard } : {}),
         config: c,
         ...(messageId ? { messageId } : {}),
         minutes: Number($('minutes').value),
@@ -944,7 +1013,7 @@ $('download').onclick = () => {
       '  dashboard:',
       '    runs-on: ubuntu-latest',
       '    steps:',
-      '      - uses: Arniox/GitMetrics@v0.2.0',
+      '      - uses: Arniox/GitMetrics@v0.3.0',
       '        with:',
       '          config-base64: ' +
         q(btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(c))))),

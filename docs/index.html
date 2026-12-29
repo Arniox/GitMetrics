@@ -132,6 +132,13 @@
                     </button>
                   </div>
                 </details>
+                <div id="dashboardPicker" hidden>
+                  <label>Dashboard<select id="dashboardSelect"></select></label>
+                  <p class="small">Choose an existing dashboard to edit, or create another one.</p>
+                </div>
+                <button type="button" id="moveDashboard" class="secondary" hidden>
+                  Change channel or replace deleted message
+                </button>
                 <p id="dashboardStatus" class="small" role="status" hidden></p>
                 <div id="branchStep" hidden>
                   <h3>Branches to track</h3>
@@ -260,6 +267,18 @@
             <p class="small">
               Image-only removes the extra Discord text and embed; your selected widgets remain on
               the image.
+            </p>
+            <label
+              >Dashboard image resolution<select id="imageWidth">
+                <option value="1024">1024 px — compact</option>
+                <option value="1536">1536 px</option>
+                <option value="2048" selected>2048 px — sharp (recommended)</option>
+                <option value="3072">3072 px — extra sharp</option>
+              </select></label
+            >
+            <p class="small">
+              Discord controls the displayed size; a higher resolution makes the image sharper when
+              opened or zoomed.
             </p>
             <div id="colors" class="checks" hidden></div>
             <label

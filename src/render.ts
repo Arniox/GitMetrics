@@ -183,6 +183,8 @@ export async function render(title: string, commits: Commit[], c: Config, now: n
     ),
   );
   y += 36;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="${y}" viewBox="0 0 1024 ${y}"><rect width="1024" height="${y}" rx="18" fill="${p.background}"/><g font-family="DejaVu Sans, sans-serif">${body.join('')}</g></svg>`;
+  const width = c.imageWidth ?? 2048;
+  const height = Math.round((y * width) / 1024);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 1024 ${y}"><rect width="1024" height="${y}" rx="18" fill="${p.background}"/><g font-family="DejaVu Sans, sans-serif">${body.join('')}</g></svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }

@@ -12,9 +12,9 @@
 2. Connect Discord and select a server and channel in Discord’s authorization dialog. Leave the optional message ID empty to create a dashboard. Customize the widgets, time windows, theme, filters and refresh rate, then install. Alternatively, use the manual workflow generator.
 3. The installation commits the workflow, which triggers a first run on push. GitHub Actions may queue or delay it; check the Actions tab if the placeholder remains. Pin the resulting Discord message if desired. Each run **edits that exact message**; it does not post a new message.
 
-### Change an existing dashboard to image-only
+### Edit, add, or move a dashboard
 
-Select an existing repository in the hosted wizard to load and edit a supported GitMetrics-generated dashboard; existing message IDs and webhook secrets are retained. The wizard refuses to overwrite customized workflows it cannot safely parse. Alternatively, update the workflow manually to an Action version that supports image-only display and set `discordDisplay` to `image` in its configuration. Wizard-generated `config-base64` is base64-encoded JSON: decode it, edit the JSON, re-encode it, and commit the updated workflow. Set `discordDisplay` to `embed` to restore the full embed. The next run edits the same message and removes the previous embed when switching to image-only.
+Select a repository, then choose an existing dashboard to load its settings or choose **Create a new dashboard**. Each dashboard has an independent workflow and webhook secret. To move or recover one, choose **Change channel or replace deleted message**, reconnect Discord, select the destination and save. A replacement message is created; the old message is left in place. If a message is deleted, GitHub Actions reports the problem rather than posting duplicates; use the same replacement flow. Regular edits to a supported GitMetrics-generated dashboard retain its existing message ID and webhook secret. The wizard refuses to overwrite customized workflows it cannot safely parse. Alternatively, update the workflow manually to an Action version that supports image-only display and set `discordDisplay` to `image` in its configuration. Wizard-generated `config-base64` is base64-encoded JSON: decode it, edit the JSON, re-encode it, and commit the updated workflow. Set `discordDisplay` to `embed` to restore the full embed. The next run edits the same message and removes the previous embed when switching to image-only.
 
 ## Manual installation
 
@@ -53,7 +53,7 @@ jobs:
   dashboard:
     runs-on: ubuntu-latest
     steps:
-      - uses: Arniox/GitMetrics@v0.2.0
+      - uses: Arniox/GitMetrics@v0.3.0
         with:
           webhook: ${{ secrets.GITMETRICS_WEBHOOK }}
           message-ids: '{"combined":"123456789012345678"}'
@@ -69,40 +69,41 @@ The schedule is UTC and Actions may delay runs. Pushes run when the workflow exi
 
 All data widgets can be disabled or enabled independently, and all metrics and time windows individually selected. Compare is an optional sub-widget of statistics.
 
-| Setting | Options / default |
-| --- | --- |
-| repositories | Array of `{name:"owner/repo",branches:["main","develop"]}`; defaults to current repository's default branch. |
-| title | Optional display title, max 100 characters. |
-| periods | Array of 1, 7, 30; defaults to all three. |
-| metrics | `commits`, `added`, `deleted`, `net`, `churn`, `files`, `contributors`; defaults to first four. |
-| sections | `stats`, `comparison`, `heatmap`, `chart`, `recent`; defaults to all. |
-| theme | `dark`, `light`, or object of hex colors: background, panel, text, muted, accent, negative. |
-| timezone | IANA zone, e.g. `Pacific/Auckland`; default UTC in the Action; the wizard detects your browser timezone. |
-| heatmapWeeks | Integer 1–26, default 12. |
-| exclude | Glob array, e.g. `["**/package-lock.json","**/dist/**","**/*.generated.cs"]`. |
-| authors | Case-insensitive email glob array; empty means all authors. |
-| showCommitMessages | Boolean, false by default. |
-| discordDisplay | `embed` (default) or `image` (PNG attachment only, no extra Discord embed). |
-| mode | `combined` (default) or `separate`. |
+| Setting            | Options / default                                                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| repositories       | Array of `{name:"owner/repo",branches:["main","develop"]}`; defaults to current repository's default branch.                            |
+| title              | Optional display title, max 100 characters.                                                                                             |
+| periods            | Array of 1, 7, 30; defaults to all three.                                                                                               |
+| metrics            | `commits`, `added`, `deleted`, `net`, `churn`, `files`, `contributors`; defaults to first four.                                         |
+| sections           | `stats`, `comparison`, `heatmap`, `chart`, `recent`; defaults to all.                                                                   |
+| theme              | `dark`, `light`, or object of hex colors: background, panel, text, muted, accent, negative.                                             |
+| timezone           | IANA zone, e.g. `Pacific/Auckland`; default UTC in the Action; the wizard detects your browser timezone.                                |
+| heatmapWeeks       | Integer 1–26, default 12.                                                                                                               |
+| exclude            | Glob array, e.g. `["**/package-lock.json","**/dist/**","**/*.generated.cs"]`.                                                           |
+| authors            | Case-insensitive email glob array; empty means all authors.                                                                             |
+| showCommitMessages | Boolean, false by default.                                                                                                              |
+| discordDisplay     | `embed` (default) or `image` (PNG attachment only, no extra Discord embed).                                                             |
+| imageWidth         | PNG width: `1024`, `1536`, `2048` (default), or `3072` pixels. Discord controls display size; opening the image shows the extra detail. |
+| mode               | `combined` (default) or `separate`.                                                                                                     |
 
 Example configuration:
 
 ```json
 {
   "repositories": [
-    {"name":"Arniox/project-api","branches":["main"]},
-    {"name":"Arniox/project-web","branches":["main","develop"]}
+    { "name": "Arniox/project-api", "branches": ["main"] },
+    { "name": "Arniox/project-web", "branches": ["main", "develop"] }
   ],
-  "title":"Development activity",
-  "periods":[1,7,30],
-  "metrics":["commits","added","deleted","net","churn","files","contributors"],
-  "sections":["stats","comparison","chart","heatmap","recent"],
-  "theme":"dark",
-  "mode":"combined",
-  "timezone":"Pacific/Auckland",
-  "exclude":["**/package-lock.json","**/dist/**","**/*.generated.cs"],
-  "heatmapWeeks":16,
-  "showCommitMessages":false
+  "title": "Development activity",
+  "periods": [1, 7, 30],
+  "metrics": ["commits", "added", "deleted", "net", "churn", "files", "contributors"],
+  "sections": ["stats", "comparison", "chart", "heatmap", "recent"],
+  "theme": "dark",
+  "mode": "combined",
+  "timezone": "Pacific/Auckland",
+  "exclude": ["**/package-lock.json", "**/dist/**", "**/*.generated.cs"],
+  "heatmapWeeks": 16,
+  "showCommitMessages": false
 }
 ```
 
@@ -125,7 +126,7 @@ The public [GitHub Pages wizard](https://arniox.github.io/GitMetrics/) opens the
 
 For automatic setup, click Connect GitHub and install and authorize the GitMetrics GitHub App for selected repositories in GitHub’s flow; then select a repository you administer and one or more branches. If an existing installation does not return to the wizard, use the existing-installation sign-in option. Connect Discord using its native server/channel picker, configure widgets and confirm installation. Leave the optional message ID empty to create one Discord placeholder. To reuse a message, enter its ID only if the connected webhook owns it; a newly authorized webhook usually cannot edit messages created by another webhook. GitMetrics verifies access before installation. To reuse an older dashboard with its original webhook, use manual setup. GitMetrics stores the webhook as an encrypted GitHub Actions secret and creates a workflow on the default branch. It refuses to intentionally overwrite existing installations. If setup fails partway through, inspect both providers before retrying.
 
-Automatic setup supports **one repository / one combined dashboard**. Multiple repositories and separate dashboards are supported through the manual workflow generator. No OAuth user token or Cloudflare service is required by the installed workflow: the Action uses its own repository token and Discord webhook secret.
+Each automatic dashboard tracks **one repository**. You can create several independent dashboards for that repository, including in different Discord channels. A single dashboard combining multiple repositories is supported through the manual workflow generator. No OAuth user token or Cloudflare service is required by the installed workflow: the Action uses its own repository token and Discord webhook secret.
 
 ### Hosting and development
 
@@ -138,7 +139,7 @@ The original Node OAuth server remains available for local development only; it 
 - Never expose a webhook token, API token, client secret or credential in a workflow, generated config, screenshot or commit.
 - Stats, repo names, short hashes and links are shared to the chosen Discord channel even when messages are hidden. Set sections to exclude recent commits for higher privacy. Private repo access does not grant Discord members access to GitHub.
 - Only trust workflows on protected branches maintained by trusted collaborators. Avoid exposing secrets on untrusted pull requests; do not use pull_request_target with untrusted code.
-- A 404 on Discord means the message or webhook may have been deleted or be inaccessible; create a new placeholder and replace its ID. GitMetrics never silently creates a duplicate.
+- A Discord 404 may mean the message or webhook was deleted. In the hosted wizard select the dashboard, choose **Change channel or replace deleted message**, reconnect Discord and save. This creates one replacement and updates the workflow; GitMetrics does not repeatedly create messages on failed refreshes.
 - If concurrent updates may occur, use one writer per dashboard with workflow concurrency enabled. Multiple independent workflows cannot share a concurrency group across repos.
 - Test first in a private Discord channel. The live OAuth/provider integration requires actual credentials and is not exercised by default tests.
 
@@ -154,4 +155,3 @@ npm run demo
 CI builds strict TypeScript and runs unit/integration tests (local Git fixtures, render metadata, mocked Discord API), plus DOM-based wizard regression tests. Tags matching `v*.*.*` trigger the release workflow. The example images are deterministic fixtures, not real user data.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions. GitMetrics is an independent open-source project and is not affiliated with GitHub or Discord.
-

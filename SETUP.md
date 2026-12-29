@@ -31,7 +31,7 @@ Migration directory: worker\migrations
 Initial migration: 0001_sessions.sql
 Database purpose: encrypted temporary OAuth sessions, rate limits, installation locks and pseudonymous cumulative installation statistics.
 Statistics migration: 0002_dashboard_installations.sql (apply before deploying the version that displays counters).
-Scheduled cleanup: 19 * * * * (hourly, at 19 minutes past the hour, UTC).
+Scheduled cleanup: 19 \* \* \* \* (hourly, at 19 minutes past the hour, UTC).
 
 ## 3. GitHub App
 
@@ -237,7 +237,7 @@ Run the local tests first from the repository root: `npm ci --ignore-scripts`, `
 11. Verify the Discord dashboard is rendered.
 12. Run the workflow again and confirm the existing message is edited, not duplicated.
 
-Automatic installation currently supports one repository. Manual workflows support multiple repositories and separate dashboards. The optional message ID can only reuse a message owned by the webhook returned by Discord. Newly authorized webhooks normally cannot edit older messages; use manual setup with the original webhook in that case. No channel-history permission or bot is required.
+Each automatic dashboard tracks one repository; choose **Create a new dashboard** to add another dashboard for the same repository. Manual workflows can combine multiple repositories. To move or recover a deleted dashboard post, select the dashboard, choose **Change channel or replace deleted message**, connect Discord, select the target channel and save. The previous post is left in place. If a post is deleted, updates fail with recovery instructions rather than repeatedly posting new messages. The optional message ID can only reuse a message owned by the webhook returned by Discord. Newly authorized webhooks normally cannot edit older messages; use manual setup with the original webhook in that case. No channel-history permission or bot is required.
 
 ## 14. Public frontend
 
@@ -249,4 +249,3 @@ The official hosted setup is linked in docs/hosted.json. GitHub Pages opens that
 ## 15. Security and privacy
 
 Never commit client secrets, webhook URLs, private keys or OAuth tokens. Keep redirect URIs exact. Grant GitHub App access only to selected repositories. Review widgets before sharing private repository activity with Discord members. Cloudflare is only required for automatic setup; installed dashboards refresh independently through GitHub Actions. Monitor free-tier usage and GitHub Actions quotas.
-

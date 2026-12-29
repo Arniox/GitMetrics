@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { encrypt, digest } from '../src/crypto.ts';
+import nacl from 'tweetnacl';
 
 test('real Worker routes start OAuth and enforce CSRF on installation', async (t) => {
   const bundle = await build({
@@ -150,11 +151,32 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   ].join('\n');
   let written: any = null;
   let modified = false;
+  let failWrite = false;
+  let discordPosts = 0;
+  let secretWrites = 0;
+  const publicKey = Buffer.from(nacl.box.keyPair().publicKey).toString('base64');
   globalThis.fetch = (async (input: RequestInfo | URL, options?: RequestInit) => {
     const url = String(input);
+    if (url.includes('/contents/.github/workflows?'))
+      return Response.json([{ name: 'gitmetrics.yml', type: 'file' }]);
+    if (url.includes('/actions/secrets/public-key'))
+      return Response.json({ key: publicKey, key_id: 'key' });
+    if (/\/actions\/secrets\/GITMETRICS_WEBHOOK_[A-F0-9]{16}/.test(url)) {
+      if (options?.method === 'PUT') {
+        secretWrites++;
+        return new Response(null, { status: 201 });
+      }
+      return new Response(null, { status: 404 });
+    }
+    if (url.startsWith('https://discord.com/api/webhooks/')) {
+      assert.equal(options?.method, 'POST');
+      discordPosts++;
+      return Response.json({ id: '987654321098765432' });
+    }
     if (url.includes('/contents/.github/workflows/gitmetrics.yml')) {
       if (options?.method === 'PUT') {
         written = JSON.parse(String(options.body));
+        if (failWrite) return new Response(null, { status: 500 });
         return Response.json({});
       }
       const text = modified ? fixture + '# extra\n' : fixture;
@@ -185,6 +207,9 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const branches = await worker.fetch(req('/api/branches?repository=owner%2Frepo'), env);
   assert.equal(branches.status, 200);
   assert.deepEqual(await branches.json(), { branches: ['main', 'develop'], defaultBranch: 'main' });
+  const dashboards = await worker.fetch(req('/api/dashboards?repository=owner%2Frepo'), env);
+  assert.equal(dashboards.status, 200);
+  assert.equal((await dashboards.json()).dashboards[0].id, '');
   const dashboard = await worker.fetch(req('/api/dashboard?repository=owner%2Frepo'), env);
   assert.equal(dashboard.status, 200);
   assert.deepEqual((await dashboard.json()).config, conf);
@@ -216,7 +241,25 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const decodedWorkflow = Buffer.from(written.content, 'base64').toString('utf8');
   assert.match(decodedWorkflow, /123456789012345678/);
   assert.match(decodedWorkflow, /secrets.GITMETRICS_WEBHOOK/);
-  assert.match(decodedWorkflow, /Arniox\/GitMetrics@v0.2.0/);
+  assert.match(decodedWorkflow, /Arniox\/GitMetrics@v0.3.0/);
+  const moveBlob = await encrypt(env.SESSION_KEY, sessionId, {
+    csrf,
+    github: 'fixture-token',
+    discord: { url: 'https://discord.com/api/webhooks/123/token', guild: '111', channel: '222' },
+  });
+  sql.prepare('UPDATE sessions SET blob=? WHERE id=?').run(moveBlob, sessionId);
+  failWrite = true;
+  assert.equal((await sendUpdate({ ...updateBody, move: true })).status, 400);
+  assert.equal(discordPosts, 1);
+  failWrite = false;
+  const moved = await sendUpdate({ ...updateBody, move: true });
+  assert.equal(moved.status, 200);
+  assert.equal(discordPosts, 1, 'retry reuses the replacement message');
+  assert.equal(secretWrites, 2, 'same prepared secret can be written again safely');
+  const movedWorkflow = Buffer.from(written.content, 'base64').toString('utf8');
+  assert.match(movedWorkflow, /987654321098765432/);
+  assert.match(movedWorkflow, /secrets.GITMETRICS_WEBHOOK_[A-F0-9]{16}/);
+  assert.doesNotMatch(movedWorkflow, /discord.com/);
   modified = true;
   written = null;
   const unsupported = await sendUpdate(updateBody);
@@ -241,4 +284,152 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const after = await worker.fetch(req('/api/repos'), env);
   assert.equal(after.status, 400);
   assert.match((await after.json()).error, /Session expired/);
+});
+
+test('two installations in one repository use independent workflows and secrets', async (t) => {
+  const bundle = await build({
+    entryPoints: [new URL('../src/index.ts', import.meta.url).pathname],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+    banner: {
+      js: `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(import.meta.url)});`,
+    },
+  });
+  const worker = (
+    await import(
+      'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0]!.text).toString('base64')
+    )
+  ).default;
+  const sql = new DatabaseSync(':memory:');
+  t.after(() => sql.close());
+  sql.exec(readFileSync(new URL('../migrations/0001_sessions.sql', import.meta.url), 'utf8'));
+  sql.exec(
+    readFileSync(
+      new URL('../migrations/0002_dashboard_installations.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  const DB = {
+    prepare(query: string) {
+      return {
+        bind(...params: any[]) {
+          return {
+            async run() {
+              const r = sql.prepare(query).run(...params);
+              return { meta: { changes: Number(r.changes) } };
+            },
+            async first() {
+              return sql.prepare(query).get(...params) ?? null;
+            },
+          };
+        },
+      };
+    },
+  };
+  const origin = 'https://setup.example.test';
+  const env = {
+    DB,
+    PUBLIC_URL: origin,
+    GITHUB_CLIENT_ID: 'x',
+    GITHUB_CLIENT_SECRET: 'x',
+    GITHUB_APP_SLUG: 'x',
+    DISCORD_CLIENT_ID: 'x',
+    DISCORD_CLIENT_SECRET: 'x',
+    SESSION_KEY: 'a'.repeat(64),
+  };
+  const publicKey = Buffer.from(nacl.box.keyPair().publicKey).toString('base64');
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const workflows: { url: string; body: any }[] = [];
+  const secrets: string[] = [];
+  let discordPosts = 0;
+  let failFirstWorkflow = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, options?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/user/installations?')) return Response.json({ installations: [{ id: 1 }] });
+    if (url.includes('/user/installations/1/repositories'))
+      return Response.json({
+        repositories: [
+          { id: 2, full_name: 'owner/repo', default_branch: 'main', permissions: { admin: true } },
+        ],
+      });
+    if (url.includes('/actions/secrets/public-key'))
+      return Response.json({ key: publicKey, key_id: 'key' });
+    if (url.includes('/actions/secrets/GITMETRICS_WEBHOOK_')) {
+      if (options?.method === 'PUT') {
+        secrets.push(url);
+        return new Response(null, { status: 201 });
+      }
+      return new Response(null, { status: secrets.includes(url) ? 200 : 404 });
+    }
+    if (url.includes('/contents/.github/workflows/gitmetrics-')) {
+      if (options?.method === 'PUT') {
+        if (failFirstWorkflow) {
+          failFirstWorkflow = false;
+          return new Response(null, { status: 500 });
+        }
+        workflows.push({ url, body: JSON.parse(String(options.body)) });
+        return Response.json({});
+      }
+      return new Response(null, { status: 404 });
+    }
+    if (url.startsWith('https://discord.com/api/webhooks/')) {
+      if (options?.method !== 'POST') return Response.json({ id: '123456789012345678' });
+      discordPosts++;
+      return Response.json({
+        id: discordPosts === 1 ? '123456789012345678' : '987654321098765432',
+      });
+    }
+    throw Error('Unexpected provider route');
+  }) as typeof fetch;
+  for (let n = 0; n < 2; n++) {
+    const status = await worker.fetch(new Request(origin + '/api/status'), env);
+    const { csrf } = await status.json();
+    const cookie = status.headers.get('set-cookie')!.split(';')[0];
+    const sessionId = await digest(cookie!.slice(3));
+    const blob = await encrypt(env.SESSION_KEY, sessionId, {
+      csrf,
+      github: 'token',
+      discord: {
+        url: `https://discord.com/api/webhooks/${n + 1}/token`,
+        guild: '1',
+        channel: String(n + 1),
+      },
+    });
+    sql.prepare('UPDATE sessions SET blob=? WHERE id=?').run(blob, sessionId);
+    const request = new Request(origin + '/api/install', {
+      method: 'POST',
+      headers: {
+        cookie: cookie!,
+        origin,
+        'x-csrf-token': csrf,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        repository: 'owner/repo',
+        config: { repositories: [{ name: 'owner/repo', branches: ['main'] }], mode: 'combined' },
+        minutes: 30,
+      }),
+    });
+    const result = await worker.fetch(request.clone(), env);
+    if (n === 0) {
+      assert.equal(result.status, 400);
+      const retry = await worker.fetch(request, env);
+      assert.equal(retry.status, 200, await retry.text());
+    } else assert.equal(result.status, 200, await result.text());
+  }
+  assert.equal(discordPosts, 2);
+  assert.equal(workflows.length, 2);
+  assert.equal(secrets.length, 2);
+  assert.notEqual(workflows[0]!.url, workflows[1]!.url);
+  assert.notEqual(secrets[0], secrets[1]);
+  for (const item of workflows) {
+    const contents = Buffer.from(item.body.content, 'base64').toString('utf8');
+    assert.match(contents, /GitMetrics@v0.3.0/);
+    assert.match(contents, /secrets.GITMETRICS_WEBHOOK_[A-F0-9]{16}/);
+  }
 });

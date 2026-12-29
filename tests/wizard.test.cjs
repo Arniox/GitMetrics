@@ -35,6 +35,11 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
     const payload = {
       '/api/status': status,
       '/api/dashboard': options.dashboard ?? { exists: false },
+      '/api/dashboards': {
+        dashboards:
+          options.dashboards ??
+          (options.dashboard?.exists ? [{ id: '', title: 'Dashboard original' }] : []),
+      },
       '/api/disconnect': { ok: true },
       '/api/public-stats': options.stats,
       '/api/repos': options.repos ?? [{ name: 'example/repo', private: true, branch: 'main' }],
@@ -494,15 +499,18 @@ test('Discord image-only choice survives redirect and is included in installatio
   await tick();
   page.$('continueAppearance').click();
   page.input(page.$('discordDisplay'), 'image');
+  page.input(page.$('imageWidth'), '3072');
   const restored = await pageFor(
     t,
     status,
     page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'),
   );
   assert.equal(restored.$('discordDisplay').value, 'image');
+  assert.equal(restored.$('imageWidth').value, '3072');
   restored.$('continueInstall').click();
   await restored.$('install').onclick();
   assert.equal(restored.posts[0].config.discordDisplay, 'image');
+  assert.equal(restored.posts[0].config.imageWidth, 3072);
   assert.match(restored.$('result').textContent, /first refresh/);
 });
 
@@ -519,6 +527,7 @@ test('existing dashboard is detected and settings load without reconnecting Disc
       metrics: ['commits', 'added', 'deleted', 'net'],
       sections: ['stats', 'chart'],
       discordDisplay: 'image',
+      imageWidth: 1536,
       showCommitMessages: true,
       heatmapWeeks: 9,
       mode: 'combined',
@@ -538,6 +547,7 @@ test('existing dashboard is detected and settings load without reconnecting Disc
   assert.equal(page.$('discordStep').hidden, true);
   assert.equal(page.$('widgetsStep').hidden, false);
   assert.equal(page.$('discordDisplay').value, 'image');
+  assert.equal(page.$('imageWidth').value, '1536');
   assert.equal(page.$('weeks').value, '9');
   assert.equal(page.$('metrics').querySelector('input[value=deleted]').checked, true);
   page.$('continueAppearance').click();
@@ -548,4 +558,90 @@ test('existing dashboard is detected and settings load without reconnecting Disc
   assert.equal(page.posts[0].config.discordDisplay, 'image');
   assert.ok(page.posts[0].config.metrics.includes('deleted'));
   assert.equal('messageId' in page.posts[0], false);
+});
+
+test('multiple dashboards can be selected and a new dashboard started', async (t) => {
+  const existing = {
+    exists: true,
+    sha: 'a'.repeat(40),
+    minutes: 30,
+    config: {
+      repositories: [{ name: 'example/repo', branches: ['main'] }],
+      mode: 'combined',
+    },
+  };
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'test' },
+    null,
+    false,
+    {
+      dashboard: existing,
+      dashboards: [
+        { id: '', title: 'Original' },
+        { id: '0123456789abcdef', title: 'Second' },
+      ],
+    },
+  );
+  page.input(page.$('repoSelect'), 'example/repo');
+  await tick();
+  await tick();
+  assert.equal(page.$('dashboardSelect').options.length, 3);
+  assert.equal(page.$('dashboardSelect').value, '__legacy');
+  page.input(page.$('dashboardSelect'), '0123456789abcdef');
+  await tick();
+  await tick();
+  assert.match(page.$('dashboardStatus').textContent, /Existing dashboard found/);
+  assert.equal(page.$('moveDashboard').hidden, false);
+  page.input(page.$('dashboardSelect'), '__new');
+  await tick();
+  await tick();
+  assert.match(page.$('dashboardStatus').textContent, /Connect Discord/);
+  assert.equal(page.$('discordStep').hidden, false);
+});
+
+test('moving a dashboard restores selected dashboard and requires selecting Discord', async (t) => {
+  const existing = {
+    exists: true,
+    sha: 'a'.repeat(40),
+    minutes: 30,
+    config: {
+      repositories: [{ name: 'example/repo', branches: ['main'] }],
+      mode: 'combined',
+    },
+  };
+  const options = {
+    dashboard: existing,
+    dashboards: [{ id: '0123456789abcdef', title: 'Dashboard' }],
+  };
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'test' },
+    null,
+    false,
+    options,
+  );
+  page.input(page.$('repoSelect'), 'example/repo');
+  await tick();
+  await tick();
+  page.$('moveDashboard').click();
+  assert.equal(page.$('discordStep').hidden, false);
+  assert.equal(page.$('widgetsStep').hidden, true);
+  const draft = page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1');
+  const back = await pageFor(
+    t,
+    { oauth: true, github: true, discord: true, csrf: 'test' },
+    draft,
+    false,
+    { ...options, url: 'https://setup.example.test/?connected=discord' },
+  );
+  await tick();
+  await tick();
+  assert.equal(back.$('dashboardSelect').value, '0123456789abcdef');
+  assert.equal(back.$('widgetsStep').hidden, false);
+  back.$('continueAppearance').click();
+  back.$('continueInstall').click();
+  await back.$('install').onclick();
+  assert.equal(back.posts[0].move, true);
+  assert.equal(back.posts[0].dashboardId, '0123456789abcdef');
 });

@@ -93,6 +93,21 @@ export async function publish(
       throw Error('Discord delivery failed (network error)');
     }
     if (r.ok) return;
+    if (r.status === 404) {
+      let code: number | undefined;
+      try {
+        code = ((await r.json()) as { code?: number }).code;
+      } catch {
+        /* provider did not return JSON */
+      }
+      if (code === 10008)
+        throw Error(
+          'Discord dashboard message was deleted. Open the GitMetrics setup page, select this dashboard, then choose Change channel or replace deleted message to create a replacement.',
+        );
+      throw Error(
+        'Discord webhook or message was not found. Open the GitMetrics setup page and choose Change channel or replace deleted message to reconnect Discord.',
+      );
+    }
     if (r.status !== 429 && r.status < 500)
       throw Error(`Discord update failed (HTTP ${r.status}); check webhook and message ID`);
     if (attempt === 3) throw Error('Discord retry limit reached');

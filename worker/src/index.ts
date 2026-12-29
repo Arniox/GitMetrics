@@ -311,7 +311,7 @@ async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discor
     s.data.discord = { url: hook.url, guild: hook.guild_id, channel: hook.channel_id };
   }
   await save(e, s);
-  return redirect('/');
+  return redirect(githubProvider ? '/' : '/?connected=discord');
 }
 async function body(r: Request) {
   if (!(r.headers.get('Content-Type') ?? '').startsWith('application/json')) fail('Expected JSON');
@@ -374,6 +374,9 @@ async function install(e: Env, s: Stored, r: Request) {
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Unable to resume installation');
   }
+  pending.dashboardId ??= random().slice(0, 16);
+  const dashboardId = pending.dashboardId;
+  const secretName = 'GITMETRICS_WEBHOOK_' + dashboardId.toUpperCase();
   s.data.busy = true;
   s.data.pending = pending;
   await save(e, s);
@@ -389,13 +392,16 @@ async function install(e: Env, s: Stored, r: Request) {
   }
   try {
     const base = '/repos/' + repo.name,
-      file = base + '/contents/.github/workflows/gitmetrics.yml';
+      file = base + '/contents/.github/workflows/gitmetrics-' + dashboardId + '.yml';
     const [f, k] = await Promise.all([
       gh(token, file),
-      gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK'),
+      gh(token, base + '/actions/secrets/' + secretName),
     ]);
     try {
-      assertResourcesAvailable(f.status, k.status);
+      assertResourcesAvailable(
+        f.status,
+        k.status === 200 && s.data.pending?.secretWritten ? 404 : k.status,
+      );
     } catch (error) {
       return fail(error instanceof Error ? error.message : 'Existing resources found');
     }
@@ -434,24 +440,27 @@ async function install(e: Env, s: Stored, r: Request) {
     }
     if (!/^\d{15,22}$/.test(msg.id)) fail('Discord returned an invalid message ID');
     if (!s.data.pending?.messageId) {
-      s.data.pending = { repository: repo.name, webhookHash, messageId: msg.id };
+      s.data.pending = { repository: repo.name, webhookHash, messageId: msg.id, dashboardId };
       await save(e, s);
     }
     try {
       if (k.status === 404) {
-        await response(
-          await gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK', {
-            method: 'PUT',
-            body: JSON.stringify({ key_id: key.key_id, encrypted_value: encrypted }),
-          }),
-        );
+        const secretResult = await gh(token, base + '/actions/secrets/' + secretName, {
+          method: 'PUT',
+          body: JSON.stringify({ key_id: key.key_id, encrypted_value: encrypted }),
+        });
+        if (!secretResult.ok) await response(secretResult);
+        s.data.pending!.secretWritten = true;
+        await save(e, s);
       }
       await response(
         await gh(token, file, {
           method: 'PUT',
           body: JSON.stringify({
             message: 'Install GitMetrics dashboard',
-            content: Buffer.from(workflow(c, { combined: msg.id }, b.minutes)).toString('base64'),
+            content: Buffer.from(
+              workflow(c, { combined: msg.id }, b.minutes, 'v0.3.0', dashboardId, secretName),
+            ).toString('base64'),
             branch: repo.branch,
           }),
         }),
@@ -490,12 +499,24 @@ async function install(e: Env, s: Stored, r: Request) {
     }
   }
 }
-async function existingDashboard(e: Env, s: Stored, repoName: string) {
+async function existingDashboard(
+  e: Env,
+  s: Stored,
+  repoName: string,
+  dashboardId = '',
+  verifiedRepo?: Awaited<ReturnType<typeof repos>>[number],
+) {
+  if (dashboardId && !/^[a-f0-9]{16}$/.test(dashboardId)) return fail('Invalid dashboard ID');
   if (!s.data.github) return fail('Connect GitHub first');
   const token = s.data.github;
-  const repo = (await repos(token)).find((item) => item.name === repoName);
+  const repo = verifiedRepo ?? (await repos(token)).find((item) => item.name === repoName);
   if (!repo) return fail('Choose an authorized repository you administer');
-  const path = '/repos/' + repo.name + '/contents/.github/workflows/gitmetrics.yml';
+  const path =
+    '/repos/' +
+    repo.name +
+    '/contents/.github/workflows/gitmetrics' +
+    (dashboardId ? '-' + dashboardId : '') +
+    '.yml';
   const file = await gh(token, path + '?ref=' + encodeURIComponent(repo.branch));
   if (file.status === 404) return { exists: false as const, repo, path };
   const item = await response<{ sha: string; content: string; encoding: string; size: number }>(
@@ -513,6 +534,7 @@ async function existingDashboard(e: Env, s: Stored, repoName: string) {
     parsed = parseExistingDashboard(
       Buffer.from(item.content.replace(/\s/g, ''), 'base64').toString('utf8'),
       repo.name,
+      dashboardId,
     );
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Cannot safely edit this workflow');
@@ -608,9 +630,51 @@ export default {
         }
         return json({ branches, defaultBranch: repo.branch });
       }
+      if (path === '/api/dashboards' && r.method === 'GET') {
+        await rate(e, r, 'repos', 15);
+        if (!s.data.github) return fail('Connect GitHub first');
+        const name = u.searchParams.get('repository') ?? '';
+        const repo = (await repos(s.data.github)).find((item) => item.name === name);
+        if (!repo) return fail('Choose an authorized repository you administer');
+        const res = await gh(
+          s.data.github,
+          '/repos/' +
+            repo.name +
+            '/contents/.github/workflows?ref=' +
+            encodeURIComponent(repo.branch),
+        );
+        if (res.status === 404) return json({ dashboards: [] });
+        const files = await response<{ name: string; type: string }[]>(res);
+        if (!Array.isArray(files)) return fail('Cannot list workflows');
+        const ids = files
+          .filter(
+            (file) => file.type === 'file' && /^gitmetrics(?:-[a-f0-9]{16})?\.yml$/.test(file.name),
+          )
+          .map((file) => (file.name === 'gitmetrics.yml' ? '' : file.name.slice(11, -4)));
+        if (ids.length > 30) return fail('Too many dashboards to list automatically');
+        const dashboards = [];
+        for (const id of ids) {
+          try {
+            const item = await existingDashboard(e, s, repo.name, id, repo);
+            if (item.exists)
+              dashboards.push({
+                id,
+                title: item.config.title || 'Dashboard ' + (id || 'original'),
+              });
+          } catch {
+            dashboards.push({ id, title: 'Unsupported dashboard ' + (id || 'original') });
+          }
+        }
+        return json({ dashboards });
+      }
       if (path === '/api/dashboard' && r.method === 'GET') {
         await rate(e, r, 'repos', 15);
-        const result = await existingDashboard(e, s, u.searchParams.get('repository') ?? '');
+        const result = await existingDashboard(
+          e,
+          s,
+          u.searchParams.get('repository') ?? '',
+          u.searchParams.get('id') ?? '',
+        );
         if (!result.exists) return json({ exists: false });
         return json({
           exists: true,
@@ -626,6 +690,8 @@ export default {
         await rate(e, r, 'install', 5);
         const requested = (await body(r)) as {
           repository?: string;
+          dashboardId?: string;
+          move?: boolean;
           sha?: string;
           config?: Config;
           minutes?: number;
@@ -638,7 +704,12 @@ export default {
           typeof requested.minutes !== 'number'
         )
           return fail('Invalid dashboard update');
-        const current = await existingDashboard(e, s, requested.repository);
+        const current = await existingDashboard(
+          e,
+          s,
+          requested.repository,
+          requested.dashboardId ?? '',
+        );
         if (!current.exists || current.sha !== requested.sha)
           return fail('The workflow changed. Reload its settings before saving.', 409);
         const config = validate({
@@ -648,26 +719,124 @@ export default {
           ],
           mode: 'combined',
         });
-        const updated = workflow(config, current.ids, requested.minutes);
-        const result = await gh(s.data.github!, current.path, {
-          method: 'PUT',
-          body: JSON.stringify({
-            message: 'Update GitMetrics dashboard settings',
-            content: Buffer.from(updated).toString('base64'),
-            sha: current.sha,
-            branch: current.repo.branch,
-          }),
-        });
-        if (result.status === 409 || result.status === 422)
-          return fail(
-            'The workflow changed or cannot be updated. Reload its settings and check repository permissions.',
-            409,
+        s.data.busy = true;
+        await save(e, s);
+        let locked = false;
+        try {
+          const lock = await e.DB.prepare(
+            'INSERT INTO install_locks(repo,owner,expires) VALUES (?,?,?) ON CONFLICT(repo) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE install_locks.expires<? RETURNING repo',
+          )
+            .bind(current.repo.name.toLowerCase(), s.id, Date.now() + 180000, Date.now())
+            .first();
+          if (!lock) return fail('Another dashboard update for this repository is running');
+          locked = true;
+          let ids = current.ids;
+          let secretName = current.secretName;
+          if (requested.move) {
+            if (!s.data.discord) return fail('Connect Discord and select the new channel first');
+            const hook = s.data.discord;
+            const hash = await digest(hook.url);
+            const target =
+              current.repo.name.toLowerCase() + '/' + (requested.dashboardId || 'original');
+            let pending = s.data.pending;
+            if (
+              pending &&
+              (pending.operation !== 'move' ||
+                pending.target !== target ||
+                pending.webhookHash !== hash)
+            )
+              return fail(
+                'A different installation is pending; finish it before moving this dashboard',
+              );
+            if (!pending) {
+              const newSecret = 'GITMETRICS_WEBHOOK_' + random().slice(0, 16).toUpperCase();
+              const check = await gh(
+                s.data.github!,
+                '/repos/' + current.repo.name + '/actions/secrets/' + newSecret,
+              );
+              if (check.status !== 404) return fail('Unable to reserve a new webhook secret');
+              pending = {
+                repository: current.repo.name,
+                webhookHash: hash,
+                operation: 'move',
+                target,
+                destinationSecret: newSecret,
+              };
+              s.data.pending = pending;
+              await save(e, s);
+            }
+            if (!pending.messageId) {
+              const url = webhook(hook.url);
+              url.searchParams.set('wait', 'true');
+              const msg = await response<{ id: string }>(
+                await provider(url.toString(), {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    content: 'GitMetrics • Dashboard moving; waiting for GitHub Actions to run',
+                    allowed_mentions: { parse: [] },
+                  }),
+                }),
+              );
+              if (!/^\d{15,22}$/.test(msg.id))
+                return fail('Discord returned an invalid message ID');
+              pending.messageId = msg.id;
+              await save(e, s);
+            }
+            secretName = pending.destinationSecret!;
+            const base = '/repos/' + current.repo.name;
+            const key = await response<{ key: string; key_id: string }>(
+              await gh(s.data.github!, base + '/actions/secrets/public-key'),
+            );
+            const secretResult = await gh(s.data.github!, base + '/actions/secrets/' + secretName, {
+              method: 'PUT',
+              body: JSON.stringify({
+                key_id: key.key_id,
+                encrypted_value: seal(hook.url, key.key),
+              }),
+            });
+            if (!secretResult.ok) await response(secretResult);
+            ids = { combined: pending.messageId };
+          }
+          const updated = workflow(
+            config,
+            ids,
+            requested.minutes,
+            'v0.3.0',
+            requested.dashboardId ?? '',
+            secretName,
           );
-        await response(result);
-        return json({
-          repository: current.repo.name,
-          actions: 'https://github.com/' + current.repo.name + '/actions',
-        });
+          const result = await gh(s.data.github!, current.path, {
+            method: 'PUT',
+            body: JSON.stringify({
+              message: 'Update GitMetrics dashboard settings',
+              content: Buffer.from(updated).toString('base64'),
+              sha: current.sha,
+              branch: current.repo.branch,
+            }),
+          });
+          if (result.status === 409 || result.status === 422)
+            return fail(
+              'The workflow changed or cannot be updated. Reload its settings and check repository permissions.',
+              409,
+            );
+          await response(result);
+          if (requested.move) {
+            delete s.data.pending;
+            await save(e, s);
+          }
+          return json({
+            repository: current.repo.name,
+            actions: 'https://github.com/' + current.repo.name + '/actions',
+          });
+        } finally {
+          if (locked)
+            await e.DB.prepare('DELETE FROM install_locks WHERE repo=? AND owner=?')
+              .bind(current.repo.name.toLowerCase(), s.id)
+              .run();
+          s.data.busy = false;
+          await save(e, s);
+        }
       }
       if (path === '/api/disconnect' && r.method === 'POST') {
         if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)

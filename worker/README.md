@@ -62,8 +62,7 @@ For local development only, create a separate GitHub OAuth App and Discord app w
 
 ### Recovering from a partial installation
 
-A placeholder created during setup is remembered only for the current encrypted setup session and webhook. A retry can reuse it if no workflow or webhook secret exists. If the repository already contains either resource, setup stops rather than assuming a secret belongs to the selected webhook. Inspect the repository's GitMetrics workflow and `GITMETRICS_WEBHOOK` secret and the Discord channel before retrying. Remove resources only after confirming they are leftovers and are not in use. Sessions expire after 30 minutes; an interrupted operation may require manual cleanup.
-
+A placeholder created during setup is remembered only for the current encrypted setup session and webhook. A retry can reuse it and a secret recorded as created by that same setup session. Setup refuses to overwrite unrelated existing resources. Inspect the generated GitMetrics workflow, its `GITMETRICS_WEBHOOK_…` secret, and the Discord channel before retrying. Remove resources only after confirming they are leftovers and are not in use. Sessions expire after 30 minutes; an interrupted operation may require manual cleanup.
 
 The installation-first flow validates GitHub’s returned state against the encrypted session. GitHub initiates this authorization, so this path does not send a PKCE challenge; direct sign-in for existing installations retains PKCE. Existing installations or organization approvals may require the existing-installation fallback. Test real provider callbacks before public launch.
 
@@ -78,3 +77,7 @@ The installer commits the workflow to the target repository's default branch. It
 ### Editing an existing dashboard
 
 Selecting a repository with a supported generated GitMetrics workflow loads its configuration and schedule automatically. Saving requires GitHub authorization and an explicit confirmation; it preserves the existing message ID and repository secret, without requesting Discord OAuth again. The Worker checks the workflow content against the generator and uses GitHub's file SHA to reject concurrent edits. Customized, separate-dashboard, or otherwise unsupported workflows must be edited manually. The resulting commit normally triggers a GitHub Actions refresh.
+
+### Multiple destinations and deleted posts
+
+Each hosted dashboard has a separate generated workflow, concurrency group, and encrypted webhook secret. Choose a dashboard after selecting a repository, or create another. To change its channel or replace a deleted post, select it and choose **Change channel or replace deleted message**, complete Discord authorization and save. The old post and old secret are retained; remove them manually only after verifying the replacement. During a failed move, retries in the same setup session reuse the placeholder. A deleted post is not recreated automatically by scheduled jobs: the job reports recovery instructions, avoiding repeated posts. The existing legacy `gitmetrics.yml` remains supported.
