@@ -213,6 +213,7 @@ async function repos(token: string) {
 async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
   if (s.data.busy) fail('Installation in progress');
   if (kind === 'discord' && !s.data.github) fail('Connect GitHub first');
+  // Preserve the existing Discord channel until a replacement callback succeeds.
   if (kind === 'discord' && s.data.discord) delete s.data.discord;
   const state = random(),
     verifier = random();
