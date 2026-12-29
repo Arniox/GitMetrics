@@ -18,6 +18,7 @@ export type Config = {
   sections?: ('stats' | 'comparison' | 'heatmap' | 'recent' | 'chart')[];
   metrics?: ('commits' | 'added' | 'deleted' | 'net' | 'files' | 'contributors' | 'churn')[];
   showCommitMessages?: boolean;
+  discordDisplay?: 'embed' | 'image';
   mode?: 'combined' | 'separate';
   heatmapWeeks?: number;
   periods?: (1 | 7 | 30)[];
@@ -38,6 +39,8 @@ export function validate(c: Config): Config {
       c.periods.some((x) => ![1, 7, 30].includes(x)))
   )
     throw Error('Invalid periods');
+  if (c.discordDisplay !== undefined && !['embed', 'image'].includes(c.discordDisplay))
+    throw Error('Invalid Discord display mode');
   if (c.mode && !['combined', 'separate'].includes(c.mode)) throw Error('Invalid mode');
   if (c.theme && typeof c.theme === 'object') {
     for (const key of ['background', 'panel', 'text', 'muted', 'accent', 'negative'] as const)

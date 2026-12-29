@@ -147,10 +147,31 @@ test('Discord edits existing message with multipart replacement and no mentions'
       const payload = JSON.parse(String(data.get('payload_json')));
       assert.deepEqual(payload.allowed_mentions, { parse: [] });
       assert.deepEqual(payload.attachments, [{ id: 0, filename: 'dashboard.png' }]);
+      assert.equal(payload.embeds.length, 1);
       return new Response('{}');
     },
   );
   assert.equal(calls, 1);
+});
+test('image-only delivery removes prior embeds while retaining the image attachment', async () => {
+  await publish(
+    'https://discord.com/api/webhooks/123/token',
+    '123456789012345678',
+    'Example',
+    [],
+    { discordDisplay: 'image' },
+    now,
+    Buffer.from('png'),
+    async (_input, init) => {
+      const form = init?.body as FormData;
+      const payload = JSON.parse(String(form.get('payload_json')));
+      assert.deepEqual(payload.embeds, []);
+      assert.deepEqual(payload.attachments, [{ id: 0, filename: 'dashboard.png' }]);
+      assert.ok(form.get('files[0]'));
+      return new Response('{}');
+    },
+  );
+  assert.throws(() => validate({ discordDisplay: 'bad' as never }), /Invalid Discord display mode/);
 });
 test('workflow encodes arbitrary title so GitHub expression syntax is not injected', () => {
   const source = workflow({ title: '${{ secrets.FOO }}' }, { combined: '123456789012345678' }, 30);

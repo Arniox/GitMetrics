@@ -76,7 +76,7 @@ export async function publish(
       content: '',
       allowed_mentions: { parse: [] },
       attachments: [{ id: 0, filename: 'dashboard.png' }],
-      embeds: [embed(title, commits, config, now)],
+      embeds: config.discordDisplay === 'image' ? [] : [embed(title, commits, config, now)],
     }),
   );
   form.set('files[0]', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'dashboard.png');
