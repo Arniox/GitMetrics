@@ -295,7 +295,10 @@ function preview() {
     meaningful =
       c.repositories.length > 0 && c.repositories.every((r) => /^[-\w.]+\/[-\w.]+$/.test(r.name));
   $('previewPanel').hidden = !meaningful;
-  if (!meaningful) return;
+  if (!meaningful) {
+    $('install').disabled = true;
+    return;
+  }
   $('modeField').hidden = !manualMode || !setupReady;
   $('mode').disabled = !manualMode;
   $('install').hidden = !automaticMode();

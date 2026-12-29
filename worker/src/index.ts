@@ -1,3 +1,4 @@
+import { selectPending, assertResourcesAvailable, type PendingInstall } from './install-state';
 import { validate, type Config } from '../../src/config.js';
 import { workflow } from '../../src/workflow.js';
 import { decrypt, digest, encrypt, random, seal } from './crypto';
@@ -21,7 +22,7 @@ type Session = {
   githubUser?: string;
   discord?: { url: string; guild: string; channel: string };
   oauth?: { provider: 'github' | 'discord'; state: string; verifier: string };
-  pending?: { repository: string; messageId?: string };
+  pending?: PendingInstall;
   busy?: boolean;
 };
 type Stored = { id: string; version: number; expires: number; data: Session; sid: string };
@@ -354,11 +355,15 @@ async function install(e: Env, s: Stored, r: Request) {
     hook = s.data.discord!;
   const repo = (await repos(token)).find((x) => x.name === b.repository);
   if (!repo) return fail('Install the GitHub App on a repository you administer first');
+  const webhookHash = await digest(hook.url);
+  let pending: PendingInstall;
+  try {
+    pending = selectPending(s.data.pending, repo.name, webhookHash, b.messageId);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'Unable to resume installation');
+  }
   s.data.busy = true;
-  s.data.pending = {
-    repository: repo.name,
-    ...(b.messageId ? { messageId: b.messageId } : {}),
-  };
+  s.data.pending = pending;
   await save(e, s);
   const lock = await e.DB.prepare(
     'INSERT INTO install_locks(repo,owner,expires) VALUES (?,?,?) ON CONFLICT(repo) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE install_locks.expires<? RETURNING repo',
@@ -377,16 +382,10 @@ async function install(e: Env, s: Stored, r: Request) {
       gh(token, file),
       gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK'),
     ]);
-    const retry =
-      s.data.pending?.repository.toLowerCase() === repo.name.toLowerCase()
-        ? s.data.pending.messageId
-        : undefined;
-    if (f.status !== 404 || k.status !== 404) {
-      if (!retry || f.status !== 404) {
-        fail(
-          'Existing workflow or webhook secret found, or permissions insufficient; no overwrite attempted',
-        );
-      }
+    try {
+      assertResourcesAvailable(f.status, k.status);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : 'Existing resources found');
     }
     const key = await response<{ key: string; key_id: string }>(
       await gh(token, base + '/actions/secrets/public-key'),
@@ -423,7 +422,7 @@ async function install(e: Env, s: Stored, r: Request) {
     }
     if (!/^\d{15,22}$/.test(msg.id)) fail('Discord returned an invalid message ID');
     if (!s.data.pending?.messageId) {
-      s.data.pending = { repository: repo.name, messageId: msg.id };
+      s.data.pending = { repository: repo.name, webhookHash, messageId: msg.id };
       await save(e, s);
     }
     try {

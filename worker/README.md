@@ -59,3 +59,7 @@ From the repository root: `npm ci --ignore-scripts`, `npm run test:wizard`, then
 ## Legacy local Node server
 
 For local development only, create a separate GitHub OAuth App and Discord app with callbacks at `http://localhost:8787/oauth/github/callback` and `http://localhost:8787/oauth/discord/callback`. In a git-ignored root `.env`, set `PUBLIC_URL=http://localhost:8787`, `HOST=127.0.0.1`, `PORT=8787`, and the four provider client ID/secret variables listed above. Run `npm ci --ignore-scripts`, `npm run build`, and `node --env-file=.env dist/src/server.js` from the root. This legacy server uses broad OAuth scopes and is not intended for public deployment.
+
+### Recovering from a partial installation
+
+A placeholder created during setup is remembered only for the current encrypted setup session and webhook. A retry can reuse it if no workflow or webhook secret exists. If the repository already contains either resource, setup stops rather than assuming a secret belongs to the selected webhook. Inspect the repository's GitMetrics workflow and `GITMETRICS_WEBHOOK` secret and the Discord channel before retrying. Remove resources only after confirming they are leftovers and are not in use. Sessions expire after 30 minutes; an interrupted operation may require manual cleanup.

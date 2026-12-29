@@ -276,8 +276,16 @@ test('later steps disappear if repository/branch readiness is lost, and retain d
   const restored = await pageFor(t, status, draft);
   assert.equal(restored.$('installStep').hidden, false);
   restored.input(restored.$('branchOptions').querySelector('input[value=main]'), false);
-  await tick();
-  await tick();
+  assert.equal(restored.$('widgetsStep').hidden, true);
+  assert.equal(restored.$('appearanceStep').hidden, true);
+  assert.equal(restored.$('installStep').hidden, true);
+  assert.equal(restored.$('previewPanel').hidden, true);
+  assert.equal(restored.$('install').disabled, true);
+  restored.input(restored.$('branchOptions').querySelector('input[value=main]'), true);
+  assert.equal(restored.$('installStep').hidden, false);
   restored.input(restored.$('repoSelect'), '');
   await tick();
+  assert.equal(restored.$('widgetsStep').hidden, true);
+  assert.equal(restored.$('installStep').hidden, true);
+  assert.equal(restored.$('install').disabled, true);
 });
