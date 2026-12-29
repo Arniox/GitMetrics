@@ -3,3 +3,7 @@ dist/
 .env
 *.log
 dashboard.png
+
+worker/wrangler.jsonc
+worker/.dev.vars*
+worker/.wrangler/

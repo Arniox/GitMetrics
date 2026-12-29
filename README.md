@@ -4,12 +4,12 @@
 
 ![Example dashboard, dark theme](examples/dashboard-dark.png)
 
-[Light theme preview](examples/dashboard-light.png) · [Setup wizard (once Pages is enabled)](https://arniox.github.io/GitMetrics/) · [MIT license](LICENSE)
+[Light theme preview](examples/dashboard-light.png) · [Setup wizard](https://arniox.github.io/GitMetrics/) · [MIT license](LICENSE)
 
 ## Quick start
 
 1. Open the setup wizard. Choose your repository, display widgets, time windows, theme, filters and refresh rate.
-2. For fully automatic installation, use the OAuth-enabled setup server described below. Otherwise, follow the manual steps below and download the generated workflow.
+2. For fully automatic installation, use the hosted setup service linked from the wizard when configured. Otherwise, follow the manual steps below and download the generated workflow.
 3. Pin the resulting Discord message if you want it at the top of your channel. Each run **edits that exact message**; it does not post a new message.
 
 ## Manual installation
@@ -57,7 +57,7 @@ jobs:
           token: ${{ secrets.GITMETRICS_READ_TOKEN || github.token }}
 ```
 
-Replace the placeholder ID with your actual message ID. The initial release tag must exist before running this example. For stronger supply-chain controls, pin Actions by reviewed immutable commit SHA. The wizard uses base64 UTF-8 JSON configuration to prevent GitHub expression injection via custom labels; it is **not** encryption. Direct JSON may be used for trusted hand-authored configuration (avoid expression syntax in arbitrary data).
+Replace the placeholder ID with your actual message ID. For stronger supply-chain controls, pin Actions by reviewed immutable commit SHA. The wizard uses base64 UTF-8 JSON configuration to prevent GitHub expression injection via custom labels; it is **not** encryption. Direct JSON may be used for trusted hand-authored configuration (avoid expression syntax in arbitrary data).
 
 The schedule is UTC and Actions may delay runs. Pushes run when the workflow exists on the pushed branch; use `push.branches` if desired. Scheduled runs use the workflow on the default branch. In public inactive repositories, GitHub may disable schedules; re-enable from Actions. Each refresh uses runner minutes; private repo quotas apply.
 
@@ -116,40 +116,17 @@ For separate mode use `message-ids: '{"Arniox/project-api":"123...","Arniox/proj
 
 ## Automatic OAuth setup
 
-**GitHub Pages is static**: it cannot securely exchange Discord OAuth authorization codes with a client secret. The Pages wizard therefore works in manual mode; the identical UI is served by the optional Node backend for fully automatic setup. Deploy this backend on your own trusted HTTPS host or run it locally. It is not needed after installation. Account connections are not operational until you register OAuth apps and provide credentials.
+The public [GitHub Pages wizard](https://arniox.github.io/GitMetrics/) supports manual workflow generation. The hosted edition serves the same wizard and its OAuth endpoints from a single Cloudflare Worker origin. The hosted URL will appear in the Pages wizard once the operator has deployed and configured it.
 
-### Local setup (recommended before hosting publicly)
+For automatic setup, authorize the GitMetrics GitHub App for the repositories you want to configure, connect GitHub, and connect Discord using its native server/channel picker. Select a repository you administer, configure widgets and confirm installation. GitMetrics creates one Discord placeholder, stores its webhook as an encrypted GitHub Actions secret, and creates a workflow on the default branch. It refuses to intentionally overwrite existing installations. If setup fails partway through, inspect both providers before retrying.
 
-1. Register a GitHub OAuth app at [GitHub developer settings](https://github.com/settings/developers) with homepage `http://localhost:8787` and authorization callback `http://localhost:8787/oauth/github/callback`.
-2. Register a Discord application at [Discord Developer Portal](https://discord.com/developers/applications). Under OAuth2, add redirect `http://localhost:8787/oauth/discord/callback`.
-3. Copy the client IDs and secrets into the environment of **your own server**. Do not commit, share or embed these in the Pages frontend. For local development use `.env` (git-ignored) and Node's env-file option.
-4. Run:
+Automatic setup supports **one repository / one combined dashboard**. Multiple repositories and separate dashboards are supported through the manual workflow generator. No OAuth user token or Cloudflare service is required by the installed workflow: the Action uses its own repository token and Discord webhook secret.
 
-```bash
-npm ci --ignore-scripts
-npm run build
-node --env-file=.env dist/src/server.js
-```
+### Hosting and development
 
-Example `.env` (placeholder values only):
+See [Cloudflare deployment guide](worker/README.md) for Worker configuration, an isolated D1 database, GitHub App registration, Discord OAuth configuration, secrets and health checks. The Worker stores encrypted temporary sessions for at most 30 minutes and periodically removes expired records. The GitHub App limits access to selected repositories. A live provider test and security review are required before inviting public users.
 
-```dotenv
-PUBLIC_URL=http://localhost:8787
-HOST=127.0.0.1
-PORT=8787
-GITHUB_CLIENT_ID=replace
-GITHUB_CLIENT_SECRET=replace
-DISCORD_CLIENT_ID=replace
-DISCORD_CLIENT_SECRET=replace
-```
-
-Open http://localhost:8787. Click **Connect GitHub** to authorize repository/workflow access, then **Connect Discord** and choose your server and text channel using Discord's native webhook consent flow. Pick a repository you administer, configure widgets and click Install. The server creates a placeholder Discord message, encrypts the webhook URL using GitHub's repository public key (libsodium sealed box), and commits the workflow to the selected default branch. It will refuse to intentionally overwrite an existing workflow or webhook secret. If a partial setup occurs, inspect both providers before retrying.
-
-GitHub's OAuth app scopes `repo workflow` are broad: they allow reading and modifying repositories and workflows the user can access. Only connect to a backend you operate or explicitly trust. A future hosted public service should move to a repository-scoped GitHub App, add infrastructure-level rate limits, managed secret storage, session protections and a security review. The current backend is designed for local/self-hosted use, single process, short-lived in-memory sessions, not multi-tenant production operation. It temporarily keeps OAuth tokens in memory and clears the session after setup or expiry. No user tokens are put into GitHub Actions; the workflow uses its own token. Revoke OAuth app access when finished if desired.
-
-For HTTPS deploy set `PUBLIC_URL=https://your-setup-host.example`, configure both OAuth callback URLs accordingly, and serve the Node process behind a trusted TLS reverse proxy. Do not deploy unconfigured public OAuth. See [GitHub OAuth best practices](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/best-practices-for-creating-an-oauth-app) and [Discord webhook OAuth](https://discord.com/developers/docs/topics/oauth2#webhooks).
-
-Automatic setup currently installs **one repository / one combined dashboard**; multi-repo and separate dashboards are supported via workflow download and manual setup, particularly to avoid automatically granting persistent access to additional private repositories. Pages deployment is enabled by selecting **Settings → Pages → Build and deployment → GitHub Actions** in the GitMetrics repository, then running Setup wizard workflow. For a hosted OAuth service link its URL from Pages. Account registration and server deployment are separate operator tasks.
+The original Node OAuth server remains available for local development only; it uses the broader GitHub OAuth App scopes `repo workflow` and should not be publicly deployed. See [local development guide](worker/README.md#legacy-local-node-server).
 
 ## Security and troubleshooting
 
