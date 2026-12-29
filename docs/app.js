@@ -114,6 +114,8 @@ const explicitManual = new URLSearchParams(location.search).get('manual') === '1
 let accessibleRepos = [];
 let branchRequest = 0;
 let branchesLoaded = false;
+let waitingForGithub = false;
+let repoLoadInProgress = false;
 let wantedRepo = '';
 let wantedBranches = null;
 const automaticMode = () => !!session?.oauth && !manualMode;
@@ -133,6 +135,8 @@ function updateSteps() {
       ? 'Use automatic setup'
       : 'Hide manual setup'
     : 'Use manual setup instead';
+  $('githubConnectStep').hidden = !!session?.github;
+  $('githubAccountOptions').hidden = !session?.github;
   $('repoStep').hidden = !automatic || !session?.github;
   $('branchStep').hidden = !automatic || !$('repoSelect').value;
   $('discordStep').hidden = !automatic || !repoReady();
@@ -149,6 +153,7 @@ function updateSteps() {
   $('continueInstall').hidden = unlockedStep >= 4;
   if (installationComplete || installing) {
     $('github').disabled = true;
+    $('githubReconnect').disabled = true;
     $('repoSelect').disabled = true;
     $('refreshRepos').disabled = true;
   }
@@ -464,6 +469,8 @@ async function loadBranches(repo, previous = null) {
   saveDraft();
 }
 async function loadRepos() {
+  if (repoLoadInProgress) return;
+  repoLoadInProgress = true;
   $('repoSelect').disabled = true;
   $('repoHint').textContent = 'Loading authorized repositories…';
   try {
@@ -473,7 +480,7 @@ async function loadRepos() {
       $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
     $('repoHint').textContent = accessibleRepos.length
       ? 'Choose a repository you administer.'
-      : 'No authorized repositories. Authorize selected repositories on GitHub, then refresh the list.';
+      : 'No repositories available yet. Choose repositories on GitHub, then return to this tab.';
     $('repoSelect').disabled = !accessibleRepos.length;
     if (accessibleRepos.some((r) => r.name === wantedRepo)) {
       $('repoSelect').value = wantedRepo;
@@ -484,6 +491,8 @@ async function loadRepos() {
     }
   } catch (error) {
     $('repoHint').textContent = 'Could not load repositories: ' + error.message;
+  } finally {
+    repoLoadInProgress = false;
   }
   preview();
 }
@@ -497,7 +506,18 @@ $('branchFilter').addEventListener('input', () => {
   for (const label of $('branchOptions').children)
     label.hidden = !label.textContent.toLowerCase().includes(query);
 });
+$('installApp').addEventListener('click', () => {
+  waitingForGithub = true;
+});
+window.addEventListener('focus', () => {
+  if (!waitingForGithub || !session?.github) return;
+  waitingForGithub = false;
+  wantedRepo = $('repoSelect').value;
+  wantedBranches = branchesLoaded ? selectedBranches() : null;
+  void loadRepos();
+});
 $('refreshRepos').onclick = () => {
+  waitingForGithub = false;
   wantedRepo = $('repoSelect').value;
   wantedBranches = branchesLoaded ? selectedBranches() : null;
   loadRepos();
@@ -602,7 +622,8 @@ async function connect() {
       ' · Discord: ' +
       (session.discord ? 'channel selected' : 'not connected');
     $('github').disabled = false;
-    $('github').textContent = session.github ? 'Reconnect GitHub' : 'Connect GitHub';
+    $('github').textContent = 'Connect GitHub';
+    $('githubReconnect').onclick = () => $('github').onclick();
     for (const key of ['github', 'discord']) {
       $(key).onclick = () => {
         saveDraft();

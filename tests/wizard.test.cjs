@@ -35,7 +35,7 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
     const payload = {
       '/api/status': status,
       '/api/public-stats': options.stats,
-      '/api/repos': [{ name: 'example/repo', private: true, branch: 'main' }],
+      '/api/repos': options.repos ?? [{ name: 'example/repo', private: true, branch: 'main' }],
       '/api/branches': { branches: ['main', 'feature/one', 'release'], defaultBranch: 'main' },
       '/hosted.json': { url: '' },
       '/api/install': {
@@ -308,4 +308,38 @@ test('startup watchdog displays a recovery path if the wizard script fails, but 
     if (!success)
       assert.match(dom.window.document.getElementById('status').textContent, /could not start/);
   }
+});
+
+test('connected GitHub prioritizes repository access and refreshes when returning from GitHub', async (t) => {
+  const options = { repos: [] };
+  const page = await pageFor(
+    t,
+    {
+      oauth: true,
+      github: true,
+      discord: false,
+      csrf: 'fixture',
+      appInstallUrl: 'https://github.com/apps/example/installations/new',
+    },
+    null,
+    false,
+    options,
+  );
+  const { $, window, requests } = page;
+  assert.equal($('githubConnectStep').hidden, true);
+  assert.equal($('githubAccountOptions').hidden, false);
+  assert.equal($('githubAccountOptions').open, false);
+  assert.match($('installApp').textContent, /Choose repositories/);
+  assert.match($('repoAccessHelp').textContent, /GitHub also requires/);
+  assert.equal($('repoSelect').disabled, true);
+  assert.match($('repoHint').textContent, /No repositories/);
+  $('installApp').dispatchEvent(
+    new window.MouseEvent('click', { bubbles: true, cancelable: true }),
+  );
+  options.repos = [{ name: 'example/repo', private: true, branch: 'main' }];
+  window.dispatchEvent(new window.Event('focus'));
+  await tick();
+  assert.equal($('repoSelect').disabled, false);
+  assert.ok([...$('repoSelect').options].some((option) => option.value === 'example/repo'));
+  assert.equal(requests.filter((path) => path === '/api/repos').length, 2);
 });

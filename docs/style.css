@@ -405,3 +405,17 @@ main.legal {
     flex-basis: 100%;
   }
 }
+
+.primary-link {
+  display: inline-block;
+  background: #52d6a0;
+  color: #10251d;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-weight: 750;
+  margin: 8px 5px 0 0;
+}
+.primary-link:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
