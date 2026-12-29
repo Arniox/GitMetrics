@@ -26,6 +26,9 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
   sql.exec(readFileSync(new URL('../migrations/0001_sessions.sql', import.meta.url), 'utf8'));
+  sql.exec(
+    readFileSync(new URL('../migrations/0003_dashboard_destinations.sql', import.meta.url), 'utf8'),
+  );
   const db = {
     prepare(query: string) {
       return {
@@ -246,14 +249,36 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const moveBlob = await encrypt(env.SESSION_KEY, sessionId, {
     csrf,
     github: 'fixture-token',
-    discord: { url: 'https://discord.com/api/webhooks/123/token', guild: '111', channel: '222' },
+    discord: {
+      url: 'https://discord.com/api/webhooks/123/token',
+      guild: '111111111111111111',
+      channel: '222222222222222222',
+    },
   });
   sql.prepare('UPDATE sessions SET blob=? WHERE id=?').run(moveBlob, sessionId);
+  const move = { ...updateBody, move: true };
+  const link =
+    'https://discord.com/channels/111111111111111111/222222222222222222/123456789012345678';
+  assert.equal((await sendUpdate(move)).status, 400, 'legacy dashboard needs a link');
+  assert.equal((await sendUpdate({ ...move, currentMessageLink: link })).status, 409);
+  sql
+    .prepare('INSERT INTO dashboard_destinations VALUES (?,?,?)')
+    .run(2, '123456789012345678', '222222222222222222');
+  written = null;
+  const sameChannel = await sendUpdate(move);
+  assert.equal(sameChannel.status, 409);
+  assert.match((await sameChannel.json()).error, /already in that Discord channel/);
+  assert.equal(discordPosts, 0);
+  assert.equal(secretWrites, 0);
+  assert.equal(written, null);
+  sql.exec('DELETE FROM rate_limits');
+
+  sql.prepare('UPDATE dashboard_destinations SET channel_id=?').run('333333333333333333');
   failWrite = true;
-  assert.equal((await sendUpdate({ ...updateBody, move: true })).status, 400);
+  assert.equal((await sendUpdate(move)).status, 400);
   assert.equal(discordPosts, 1);
   failWrite = false;
-  const moved = await sendUpdate({ ...updateBody, move: true });
+  const moved = await sendUpdate(move);
   assert.equal(moved.status, 200);
   assert.equal(discordPosts, 1, 'retry reuses the replacement message');
   assert.equal(secretWrites, 2, 'same prepared secret can be written again safely');
@@ -261,6 +286,20 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   assert.match(movedWorkflow, /987654321098765432/);
   assert.match(movedWorkflow, /secrets.GITMETRICS_WEBHOOK_[A-F0-9]{16}/);
   assert.doesNotMatch(movedWorkflow, /discord.com/);
+  assert.deepEqual(
+    sql
+      .prepare('SELECT channel_id FROM dashboard_destinations WHERE message_id=?')
+      .get('987654321098765432')?.channel_id,
+    '222222222222222222',
+  );
+  sql.prepare('UPDATE dashboard_destinations SET channel_id=?').run('222222222222222222');
+  const replaced = await sendUpdate({ ...move, replaceMissing: true });
+  assert.equal(replaced.status, 200);
+  assert.equal(
+    discordPosts,
+    2,
+    'explicit recovery can recreate a deleted post in the same channel',
+  );
   modified = true;
   written = null;
   const unsupported = await sendUpdate(updateBody);
@@ -311,6 +350,9 @@ test('two installations in one repository use independent workflows and secrets'
       new URL('../migrations/0002_dashboard_installations.sql', import.meta.url),
       'utf8',
     ),
+  );
+  sql.exec(
+    readFileSync(new URL('../migrations/0003_dashboard_destinations.sql', import.meta.url), 'utf8'),
   );
   const DB = {
     prepare(query: string) {

@@ -80,4 +80,6 @@ Selecting a repository with a supported generated GitMetrics workflow loads its 
 
 ### Multiple destinations and deleted posts
 
+Apply migration `0003_dashboard_destinations.sql` before deploying this Worker. Ordinary moves reject the current channel without posting a replacement. For dashboards installed before destination tracking, paste the current Discord message link when prompted; GitMetrics checks that the message ID matches the workflow. If the old message is gone, select **The old dashboard message is gone** to explicitly create a replacement, including in the same channel. A real move leaves the old post in place for manual cleanup.
+
 Each hosted dashboard has a separate generated workflow, concurrency group, and encrypted webhook secret. Choose a dashboard after selecting a repository, or create another. To change its channel or replace a deleted post, select it and choose **Change channel or replace deleted message**, complete Discord authorization and save. The old post and old secret are retained; remove them manually only after verifying the replacement. During a failed move, retries in the same setup session reuse the placeholder. A deleted post is not recreated automatically by scheduled jobs: the job reports recovery instructions, avoiding repeated posts. The existing legacy `gitmetrics.yml` remains supported.

@@ -1,8 +1,9 @@
-import { parseExistingDashboard } from './existing-dashboard';
-import { selectPending, assertResourcesAvailable, type PendingInstall } from './install-state';
 import { validate, type Config } from '../../src/config.js';
 import { workflow } from '../../src/workflow.js';
 import { decrypt, digest, encrypt, random, seal } from './crypto';
+import { channelFromMessageLink, rememberChannel, savedChannel } from './dashboard-destination';
+import { parseExistingDashboard } from './existing-dashboard';
+import { assertResourcesAvailable, selectPending, type PendingInstall } from './install-state';
 import { providerFetch, ProviderRequestError } from './provider';
 import { installationTotals, recordDashboard } from './public-stats';
 
@@ -444,6 +445,7 @@ async function install(e: Env, s: Stored, r: Request) {
       await save(e, s);
     }
     try {
+      await rememberChannel(e.DB, repo.id, msg.id, hook.channel);
       if (k.status === 404) {
         const secretResult = await gh(token, base + '/actions/secrets/' + secretName, {
           method: 'PUT',
@@ -681,6 +683,7 @@ export default {
           sha: result.sha,
           config: result.config,
           minutes: result.minutes,
+          destinationKnown: !!(await savedChannel(e.DB, result.repo.id, result.ids.combined!)),
         });
       }
       if (path === '/api/dashboard' && r.method === 'POST') {
@@ -692,6 +695,8 @@ export default {
           repository?: string;
           dashboardId?: string;
           move?: boolean;
+          replaceMissing?: boolean;
+          currentMessageLink?: string;
           sha?: string;
           config?: Config;
           minutes?: number;
@@ -732,9 +737,24 @@ export default {
           locked = true;
           let ids = current.ids;
           let secretName = current.secretName;
-          if (requested.move) {
+          if (requested.move === true) {
             if (!s.data.discord) return fail('Connect Discord and select the new channel first');
             const hook = s.data.discord;
+            const message = current.ids.combined!;
+            if (requested.replaceMissing !== true) {
+              const originalChannel =
+                (await savedChannel(e.DB, current.repo.id, message)) ??
+                channelFromMessageLink(requested.currentMessageLink, message);
+              if (!originalChannel)
+                return fail(
+                  'Paste the current dashboard’s Discord message link to verify its channel.',
+                );
+              if (originalChannel === hook.channel)
+                return fail(
+                  'This dashboard is already in that Discord channel. Choose a different channel, or cancel the move to keep updating the existing message.',
+                  409,
+                );
+            }
             const hash = await digest(hook.url);
             const target =
               current.repo.name.toLowerCase() + '/' + (requested.dashboardId || 'original');
@@ -784,6 +804,7 @@ export default {
               await save(e, s);
             }
             secretName = pending.destinationSecret!;
+            await rememberChannel(e.DB, current.repo.id, pending.messageId!, hook.channel);
             const base = '/repos/' + current.repo.name;
             const key = await response<{ key: string; key_id: string }>(
               await gh(s.data.github!, base + '/actions/secrets/public-key'),
@@ -821,7 +842,7 @@ export default {
               409,
             );
           await response(result);
-          if (requested.move) {
+          if (requested.move === true) {
             delete s.data.pending;
             await save(e, s);
           }

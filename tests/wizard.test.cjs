@@ -641,7 +641,19 @@ test('moving a dashboard restores selected dashboard and requires selecting Disc
   assert.equal(back.$('widgetsStep').hidden, false);
   back.$('continueAppearance').click();
   back.$('continueInstall').click();
+  assert.equal(back.$('currentMessageField').hidden, false);
+  await back.$('install').onclick();
+  assert.equal(back.posts.length, 0);
+  assert.match(back.$('result').textContent, /message link/);
+  back.input(back.$('replaceMissing'), true);
+  assert.equal(back.$('currentMessageField').hidden, true);
+  back.input(back.$('replaceMissing'), false);
+  const link =
+    'https://discord.com/channels/111111111111111111/222222222222222222/333333333333333333';
+  back.input(back.$('currentMessageLink'), link);
   await back.$('install').onclick();
   assert.equal(back.posts[0].move, true);
+  assert.equal(back.posts[0].replaceMissing, false);
+  assert.equal(back.posts[0].currentMessageLink, link);
   assert.equal(back.posts[0].dashboardId, '0123456789abcdef');
 });

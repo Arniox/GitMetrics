@@ -139,6 +139,23 @@
                 <button type="button" id="moveDashboard" class="secondary" hidden>
                   Change channel or replace deleted message
                 </button>
+                <div id="moveOptions" hidden>
+                  <label class="check">
+                    <input type="checkbox" id="replaceMissing" /> The old dashboard message is gone
+                  </label>
+                  <label id="currentMessageField" hidden>
+                    Current dashboard message link
+                    <input
+                      type="url"
+                      id="currentMessageLink"
+                      placeholder="https://discord.com/channels/…"
+                    />
+                    <span
+                      >In Discord, right-click the existing dashboard and choose Copy Message
+                      Link.</span
+                    >
+                  </label>
+                </div>
                 <p id="dashboardStatus" class="small" role="status" hidden></p>
                 <div id="branchStep" hidden>
                   <h3>Branches to track</h3>

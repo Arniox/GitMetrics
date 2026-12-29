@@ -158,6 +158,12 @@
         </li>
       </ul>
       <p>
+        GitMetrics retains the repository, Discord message, and Discord channel IDs for hosted
+        dashboard destinations so it can prevent duplicate posts when you move a dashboard. These
+        records contain no credentials or message content and are not exposed in public statistics.
+        Contact the maintainer to request removal.
+      </p>
+      <p>
         Usage count fingerprints are retained for cumulative installation statistics until no longer
         needed or until a valid deletion request is fulfilled. They do not contain raw repository or
         message IDs. If the counting key is rotated, historical fingerprints cannot be linked using

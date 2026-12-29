@@ -159,6 +159,9 @@ function updateSteps() {
   $('moveDashboard').textContent = movingDashboard
     ? 'Cancel channel change'
     : 'Change channel or replace deleted message';
+  $('moveOptions').hidden = $('moveDashboard').hidden || !movingDashboard || !moveDiscordReady;
+  $('currentMessageField').hidden =
+    $('moveOptions').hidden || !!existingDashboard?.destinationKnown || $('replaceMissing').checked;
   $('install').textContent = existingDashboard ? 'Save dashboard changes' : 'Install automatically';
   $('messageStep').hidden = !automatic || !repoReady() || !session?.discord || !!existingDashboard;
   $('discord').disabled = !automatic || !session?.github || !repoReady();
@@ -658,7 +661,12 @@ async function loadSelectedRepo(repo, previous = null) {
       );
       if (requestId !== dashboardCheck) return;
       if (!dashboard.exists) throw Error('Dashboard is no longer available');
-      existingDashboard = { sha: dashboard.sha, repository: repo, id };
+      existingDashboard = {
+        sha: dashboard.sha,
+        repository: repo,
+        id,
+        destinationKnown: dashboard.destinationKnown === true,
+      };
       applyExistingConfig(dashboard.config, dashboard.minutes);
       previous = dashboard.config.repositories?.[0]?.branches ?? null;
       if (movingDashboard && moveDiscordReady) {
@@ -682,6 +690,8 @@ async function loadSelectedRepo(repo, previous = null) {
   preview();
 }
 $('dashboardSelect').onchange = () => {
+  $('replaceMissing').checked = false;
+  $('currentMessageLink').value = '';
   wantedDashboard = $('dashboardSelect').value;
   movingDashboard = false;
   moveDiscordReady = false;
@@ -689,6 +699,8 @@ $('dashboardSelect').onchange = () => {
   loadSelectedRepo($('repoSelect').value);
 };
 $('moveDashboard').onclick = () => {
+  $('replaceMissing').checked = false;
+  $('currentMessageLink').value = '';
   movingDashboard = !movingDashboard;
   moveDiscordReady = false;
   preview();
@@ -729,6 +741,8 @@ async function loadRepos() {
   preview();
 }
 $('repoSelect').onchange = () => {
+  $('replaceMissing').checked = false;
+  $('currentMessageLink').value = '';
   wantedRepo = $('repoSelect').value;
   wantedDashboard = null;
   movingDashboard = false;
@@ -919,13 +933,24 @@ $('install').onclick = async () => {
     const messageId = existingDashboard ? '' : $('existingMessageId').value.trim();
     if (messageId && !/^\d{15,22}$/.test(messageId))
       throw Error('Enter a valid Discord message ID or leave it blank');
+    const replaceMissing = movingDashboard && $('replaceMissing').checked;
+    const currentMessageLink = movingDashboard ? $('currentMessageLink').value.trim() : '';
+    if (
+      movingDashboard &&
+      !replaceMissing &&
+      !existingDashboard?.destinationKnown &&
+      !currentMessageLink
+    )
+      throw Error('Paste the current dashboard’s Discord message link to verify its channel.');
     const prompt = existingDashboard
       ? (movingDashboard
           ? 'Create a replacement message in the selected Discord channel and update the dashboard in '
           : 'Save these settings to the existing dashboard workflow in ') +
         c.repositories[0].name +
         (movingDashboard
-          ? '? The previous Discord message will remain.'
+          ? replaceMissing
+            ? '? Continue only if the previous message is gone.'
+            : '? The previous Discord message will remain if the channel changes.'
           : '? The existing Discord message and webhook will be kept.')
       : 'Install a new workflow and secret on ' +
         c.repositories[0].name +
@@ -943,6 +968,7 @@ $('install').onclick = async () => {
       body: JSON.stringify({
         repository: c.repositories[0].name,
         ...(editing ? { sha: editing.sha, dashboardId: editing.id, move: movingDashboard } : {}),
+        ...(editing && movingDashboard ? { replaceMissing, currentMessageLink } : {}),
         config: c,
         ...(messageId ? { messageId } : {}),
         minutes: Number($('minutes').value),

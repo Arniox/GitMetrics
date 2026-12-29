@@ -31,6 +31,7 @@ Migration directory: worker\migrations
 Initial migration: 0001_sessions.sql
 Database purpose: encrypted temporary OAuth sessions, rate limits, installation locks and pseudonymous cumulative installation statistics.
 Statistics migration: 0002_dashboard_installations.sql (apply before deploying the version that displays counters).
+Destination migration: 0003_dashboard_destinations.sql (apply before deploying same-channel move protection). It stores repository, message, and channel IDs in private D1 storage, not webhook credentials or public statistics.
 Scheduled cleanup: 19 \* \* \* \* (hourly, at 19 minutes past the hour, UTC).
 
 ## 3. GitHub App
