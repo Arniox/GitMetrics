@@ -140,6 +140,24 @@ const server = createServer(async (req, res) => {
       json(res, 200, await repos(s));
       return;
     }
+    if (path === '/api/branches' && req.method === 'GET') {
+      if (!s.github) throw Error('Connect GitHub first');
+      const repository = u.searchParams.get('repository');
+      const repo = (await repos(s)).find((x) => x.name === repository);
+      if (!repo) throw Error('Choose an authorized repository you administer');
+      const branches: string[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const items = (await api(
+          s,
+          '/repos/' + repo.name + '/branches?per_page=100&page=' + page,
+        )) as { name: string }[];
+        branches.push(...items.map((item) => item.name));
+        if (items.length < 100) break;
+        if (page === 10) throw Error('Repository has more than 1000 branches; use manual setup');
+      }
+      json(res, 200, { branches, defaultBranch: repo.branch });
+      return;
+    }
     const m = /^\/oauth\/(github|discord)\/(start|callback)$/.exec(path);
     if (m && req.method === 'GET') {
       const provider = m[1] as 'github' | 'discord';
@@ -226,7 +244,17 @@ const server = createServer(async (req, res) => {
         throw Error('Invalid or expired session');
       s.busy = true;
       try {
-        const b = (await body(req)) as { repository: string; config: Config; minutes: number };
+        const b = (await body(req)) as {
+          repository: string;
+          config: Config;
+          minutes: number;
+          messageId?: string;
+        };
+        if (
+          b.messageId !== undefined &&
+          (typeof b.messageId !== 'string' || !/^\d{15,22}$/.test(b.messageId))
+        )
+          throw Error('Enter a valid Discord message ID or leave it blank');
         const repo = (await repos(s)).find((r) => r.name === b.repository);
         if (!repo) throw Error('Select a repository you administer');
         const config = validate({
@@ -264,15 +292,29 @@ const server = createServer(async (req, res) => {
           sodium.from_base64(key.key, sodium.base64_variants.ORIGINAL),
         );
         const url = webhookUrl(s.discord.url);
-        url.searchParams.set('wait', 'true');
-        const message = (await call(url.toString(), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: 'GitMetrics • Awaiting first dashboard refresh',
-            allowed_mentions: { parse: [] },
-          }),
-        })) as { id: string };
+        let message: { id: string };
+        if (b.messageId) {
+          url.pathname += '/messages/' + b.messageId;
+          try {
+            message = (await call(url.toString())) as { id: string };
+            if (message.id !== b.messageId) throw Error('Unexpected message ID');
+          } catch {
+            throw Error(
+              'That message is not accessible to the selected webhook. Leave the ID blank to create a new dashboard.',
+            );
+          }
+        } else {
+          url.searchParams.set('wait', 'true');
+          message = (await call(url.toString(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              content: 'GitMetrics • Awaiting first dashboard refresh',
+              allowed_mentions: { parse: [] },
+            }),
+          })) as { id: string };
+        }
+        if (!/^\d{15,22}$/.test(message.id)) throw Error('Discord returned an invalid message ID');
         try {
           await api(s, base + '/actions/secrets/GITMETRICS_WEBHOOK', {
             method: 'PUT',

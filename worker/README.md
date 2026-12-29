@@ -44,13 +44,13 @@ npx wrangler secret put SESSION_KEY
 
 For SESSION_KEY use 32 cryptographically random bytes encoded as 64 hex characters (e.g. generate by running `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` privately, never share the output). Rotating this value invalidates outstanding sessions. PUBLIC_URL is the HTTPS origin only, with no path.
 
-Confirm `/health` now reports `oauthConfigured:true` (configuration presence only). Test installation with a disposable repository and private Discord channel. Verify that the workflow runs and edits the same message, that secrets never appear in logs, and that a duplicate install does not overwrite an existing workflow. The hosted flow requires real provider testing and review before public launch.
+Confirm `/health` now reports `oauthConfigured:true` (configuration presence only). Test installation with a disposable repository and private Discord channel. Connect GitHub first, install the app on the selected repo, select the repo and branches, then connect Discord and select its server and channel. Leave the optional message ID blank to create a new dashboard. Existing message IDs are accepted only if the connected webhook can access the message; use manual setup with the original webhook for an older dashboard. Verify that the workflow runs and edits the same message, that secrets never appear in logs, and that a duplicate install does not overwrite an existing workflow. The hosted flow requires real provider testing and review before public launch.
 
 After testing, edit `docs/hosted.json` with the exact HTTPS Worker URL (trailing slash optional) and commit to main; Pages will expose the hosted setup link. Redeploy the Worker if updating the served wizard files.
 
 ## Tests
 
-From the repository root: `npm ci --ignore-scripts`, then `cd worker && npm ci && npm run check && npm test`. The cryptography tests verify encrypted state, PKCE and compatibility with libsodium sealed boxes. They do not exercise real OAuth accounts. Cloudflare's free limits and upstream limits apply; monitor usage. Expired sessions are rejected immediately and cleaned hourly.
+From the repository root: `npm ci --ignore-scripts`, `npm run test:wizard`, then `cd worker && npm ci && npm run check && npm test`. The cryptography tests verify encrypted state, PKCE and compatibility with libsodium sealed boxes. They do not exercise real OAuth accounts. Cloudflare's free limits and upstream limits apply; monitor usage. Expired sessions are rejected immediately and cleaned hourly.
 
 ## Legacy local Node server
 

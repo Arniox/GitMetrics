@@ -219,22 +219,22 @@ Update credentials.xml whenever credentials change. Cloudflare secret list does 
 
 ## 13. End-to-end testing
 
-Run the local tests first from the repository root: `npm ci --ignore-scripts`, `npm test`, then `cd worker`, `npm ci`, `npm run check`, and `npm test`. These do not prove live provider integration.
+Run the local tests first from the repository root: `npm ci --ignore-scripts`, `npm test`, `npm run test:wizard`, then `cd worker`, `npm ci`, `npm run check`, and `npm test`. These do not prove live provider integration.
 
 1. Create a disposable GitHub repository.
 2. Create a private Discord test channel.
 3. Open the production Worker URL.
-4. Install the GitHub App on the test repository only.
-5. Authorize GitHub account access.
-6. Authorize Discord and select the test channel.
-7. Configure widgets, appearance and refresh settings.
+4. Click Connect GitHub and authorize account access.
+5. Install the GitHub App on the test repository only, refresh the repository list, select that repository, then select one or more branches.
+6. Click Connect Discord and select the server and test channel in Discord’s native authorization dialog. Leave the optional message ID blank for this first installation.
+7. Configure widgets, appearance and refresh settings. Verify the preview updates when changing commit-message visibility, heatmap length and timezone.
 8. Install the dashboard.
 9. Verify the generated GitHub Actions workflow and repository secret.
 10. Manually trigger the workflow.
 11. Verify the Discord dashboard is rendered.
 12. Run the workflow again and confirm the existing message is edited, not duplicated.
 
-Automatic installation currently supports one repository. Manual workflows support multiple repositories and separate dashboards.
+Automatic installation currently supports one repository. Manual workflows support multiple repositories and separate dashboards. The optional message ID can only reuse a message owned by the webhook returned by Discord. Newly authorized webhooks normally cannot edit older messages; use manual setup with the original webhook in that case. No channel-history permission or bot is required.
 
 ## 14. Public frontend
 

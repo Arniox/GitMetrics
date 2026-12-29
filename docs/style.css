@@ -289,3 +289,29 @@ details {
   background: var(--accent);
   border-radius: 3px 3px 0 0;
 }
+
+.widget-hint {
+  margin: 5px 0 0;
+}
+.heat {
+  grid-template-rows: repeat(7, auto);
+  width: 100%;
+}
+.cell {
+  min-width: 0;
+}
+
+.branch-list {
+  grid-template-columns: 1fr;
+  max-height: 15rem;
+  overflow-y: auto;
+  padding: 4px 6px;
+}
+.branch-list label {
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+button.compact {
+  font-size: 12px;
+  padding: 5px 8px;
+}

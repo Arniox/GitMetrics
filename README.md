@@ -8,8 +8,8 @@
 
 ## Quick start
 
-1. Open the setup wizard. Choose your repository, display widgets, time windows, theme, filters and refresh rate.
-2. For fully automatic installation, use the hosted setup service linked from the wizard when configured. Otherwise, follow the manual steps below and download the generated workflow.
+1. Open the hosted setup wizard and connect GitHub. Authorize the app for selected repositories, then choose a repository and one or more branches.
+2. Connect Discord and select a server and channel in Discord’s authorization dialog. Leave the optional message ID empty to create a dashboard. Customize the widgets, time windows, theme, filters and refresh rate, then install. Alternatively, use the manual workflow generator.
 3. Pin the resulting Discord message if you want it at the top of your channel. Each run **edits that exact message**; it does not post a new message.
 
 ## Manual installation
@@ -73,7 +73,7 @@ All data widgets can be disabled or enabled independently, and all metrics and t
 | metrics | `commits`, `added`, `deleted`, `net`, `churn`, `files`, `contributors`; defaults to first four. |
 | sections | `stats`, `comparison`, `heatmap`, `chart`, `recent`; defaults to all. |
 | theme | `dark`, `light`, or object of hex colors: background, panel, text, muted, accent, negative. |
-| timezone | IANA zone, e.g. `Pacific/Auckland`; default UTC. |
+| timezone | IANA zone, e.g. `Pacific/Auckland`; default UTC in the Action; the wizard detects your browser timezone. |
 | heatmapWeeks | Integer 1–26, default 12. |
 | exclude | Glob array, e.g. `["**/package-lock.json","**/dist/**","**/*.generated.cs"]`. |
 | authors | Case-insensitive email glob array; empty means all authors. |
@@ -118,7 +118,7 @@ For separate mode use `message-ids: '{"Arniox/project-api":"123...","Arniox/proj
 
 The public [GitHub Pages wizard](https://arniox.github.io/GitMetrics/) supports manual workflow generation. The hosted edition serves the same wizard and its OAuth endpoints from a single Cloudflare Worker origin. The hosted URL will appear in the Pages wizard once the operator has deployed and configured it.
 
-For automatic setup, authorize the GitMetrics GitHub App for the repositories you want to configure, connect GitHub, and connect Discord using its native server/channel picker. Select a repository you administer, configure widgets and confirm installation. GitMetrics creates one Discord placeholder, stores its webhook as an encrypted GitHub Actions secret, and creates a workflow on the default branch. It refuses to intentionally overwrite existing installations. If setup fails partway through, inspect both providers before retrying.
+For automatic setup, connect GitHub first, authorize the GitMetrics GitHub App for selected repositories, then select a repository you administer and one or more branches. Connect Discord using its native server/channel picker, configure widgets and confirm installation. Leave the optional message ID empty to create one Discord placeholder. To reuse a message, enter its ID only if the connected webhook owns it; a newly authorized webhook usually cannot edit messages created by another webhook. GitMetrics verifies access before installation. To reuse an older dashboard with its original webhook, use manual setup. GitMetrics stores the webhook as an encrypted GitHub Actions secret and creates a workflow on the default branch. It refuses to intentionally overwrite existing installations. If setup fails partway through, inspect both providers before retrying.
 
 Automatic setup supports **one repository / one combined dashboard**. Multiple repositories and separate dashboards are supported through the manual workflow generator. No OAuth user token or Cloudflare service is required by the installed workflow: the Action uses its own repository token and Discord webhook secret.
 
@@ -142,9 +142,10 @@ The original Node OAuth server remains available for local development only; it 
 ```bash
 npm ci --ignore-scripts
 npm test
+npm run test:wizard
 npm run demo
 ```
 
-CI builds strict TypeScript and runs unit/integration tests (local Git fixtures, render metadata, mocked Discord API). Tags matching `v*.*.*` trigger the release workflow. The example images are deterministic fixtures, not real user data.
+CI builds strict TypeScript and runs unit/integration tests (local Git fixtures, render metadata, mocked Discord API), plus DOM-based wizard regression tests. Tags matching `v*.*.*` trigger the release workflow. The example images are deterministic fixtures, not real user data.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions. GitMetrics is an independent open-source project and is not affiliated with GitHub or Discord.

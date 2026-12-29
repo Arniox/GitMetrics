@@ -29,36 +29,85 @@
             </div>
             <p id="status" role="status">Checking setup service…</p>
             <p><a id="hostedSetup" hidden>Open hosted automatic setup</a></p>
-            <p>
-              <a id="installApp" target="_blank" rel="noopener noreferrer" hidden
-                >Authorize selected GitHub repositories</a
-              >
-            </p>
-            <div class="actions">
-              <button type="button" id="github" disabled>Connect GitHub</button
-              ><button type="button" id="discord" disabled>Connect Discord</button>
-            </div>
-            <p class="small">
-              Automatic setup uses access to selected GitHub repositories and Discord’s native
-              channel picker. Credentials are held only for the setup session. You can also download
-              a workflow and install it manually.
-            </p>
-            <label
-              >Repository names <span>comma separated for manual multi-repo setup</span
-              ><select id="repoSelect" hidden></select
-              ><input id="repos" placeholder="Arniox/your-repository" required /></label
-            ><label
-              >Additional branches <span>optional, comma separated</span
-              ><input id="branches" placeholder="main, develop"
-            /></label>
-            <div id="manual">
-              <label
-                >Discord message ID(s)<input id="ids" placeholder="123456789012345678"
-              /></label>
+            <div id="automatic" hidden>
+              <div class="actions">
+                <button type="button" id="github" disabled>Connect GitHub</button>
+              </div>
+              <div id="repoStep" hidden>
+                <p>
+                  <a id="installApp" target="_blank" rel="noopener noreferrer" hidden
+                    >Authorize selected GitHub repositories</a
+                  >
+                </p>
+                <button type="button" class="secondary" id="refreshRepos" hidden>
+                  Refresh repository list
+                </button>
+                <label
+                  >Repository<select id="repoSelect" disabled>
+                    <option value="">Choose repository</option>
+                  </select></label
+                >
+                <p class="small" id="repoHint" role="status"></p>
+                <div id="branchStep" hidden>
+                  <h3>Branches to track</h3>
+                  <p class="small" id="branchHint" role="status"></p>
+                  <label
+                    >Filter branches<input
+                      id="branchFilter"
+                      type="search"
+                      placeholder="Search branches"
+                  /></label>
+                  <div class="branch-list checks" id="branchOptions"></div>
+                </div>
+                <div id="discordStep" hidden>
+                  <h3>Discord destination</h3>
+                  <button type="button" id="discord" disabled>
+                    Connect Discord and choose channel
+                  </button>
+                  <p class="small" id="discordHint">
+                    Discord will ask you to choose a server and text channel. GitMetrics creates a
+                    permanent dashboard message there.
+                  </p>
+                  <div id="messageStep" hidden>
+                    <label
+                      >Existing message ID (optional)<input
+                        id="existingMessageId"
+                        inputmode="numeric"
+                        placeholder="Leave blank to create a new message"
+                    /></label>
+                    <p class="small">
+                      To reuse a message, it must belong to the selected GitMetrics webhook. Other
+                      messages cannot be edited.
+                    </p>
+                  </div>
+                </div>
+              </div>
               <p class="small">
-                For combined mode, enter one ID. For separate mode, enter one per repo, in the same
-                order. Paste the webhook URL into GitHub Secrets, never here.
+                Automatic installation supports one repository.
+                <button type="button" class="secondary compact" id="manualMode">
+                  Use manual setup instead
+                </button>
               </p>
+            </div>
+            <p class="small" id="manualNotice">Manual setup works without connecting accounts.</p>
+            <div id="manualFields">
+              <label
+                >Repository names <span>comma separated for manual multi-repo setup</span>
+                <input id="repos" placeholder="Arniox/your-repository"
+              /></label>
+              <label
+                >Branches <span>optional, comma separated; default branch if empty</span>
+                <input id="branches" placeholder="main, develop"
+              /></label>
+              <div id="manual">
+                <label
+                  >Discord message ID(s)<input id="ids" placeholder="123456789012345678"
+                /></label>
+                <p class="small">
+                  For combined mode, enter one ID. For separate mode, enter one per repo, in the
+                  same order. Paste the webhook URL into GitHub Secrets, never here.
+                </p>
+              </div>
             </div>
           </section>
           <section>
@@ -74,9 +123,12 @@
             <label class="check"
               ><input type="checkbox" id="messages" /> Show commit messages (may disclose private
               information)</label
-            ><label
-              >Heatmap weeks<input id="weeks" type="number" min="1" max="26" value="12"
+            >
+            <p class="small widget-hint" id="messagesHint" aria-live="polite"></p>
+            <label
+              >Heatmap weeks<input id="weeks" type="number" min="1" max="26" step="1" value="12"
             /></label>
+            <p class="small widget-hint" id="weeksHint" aria-live="polite"></p>
           </section>
           <section>
             <div class="section-title">
@@ -104,9 +156,11 @@
             </div>
             <div id="colors" class="checks" hidden></div>
             <label
-              >Timezone<input id="timezone" value="UTC" list="zones" /><datalist
-                id="zones"
-              ></datalist></label
+              >Timezone<select id="timezone">
+                <option value="UTC">UTC</option>
+              </select></label
+            >
+            <p class="small widget-hint" id="timezoneHint"></p>
             ><label
               >Exclude files <span>one glob per line</span
               ><textarea id="exclude" rows="3">
@@ -117,7 +171,7 @@
             ><label
               >Authors <span>email glob, one per line</span
               ><textarea id="authors" rows="2" placeholder="*@example.com"></textarea></label
-            ><label
+            ><label id="modeField"
               >Dashboard placement<select id="mode">
                 <option value="combined">Combined</option>
                 <option value="separate">Separate per repository</option>

@@ -58,16 +58,169 @@ for (const [key, value] of Object.entries(defaults)) {
   l.append(i);
   $('colors').append(l);
 }
-for (const zone of Intl.supportedValuesOf('timeZone')) {
-  const opt = document.createElement('option');
-  opt.value = zone;
-  $('zones').append(opt);
+// Use a native select instead of a filtered datalist: show every available zone,
+// include UTC and the detected zone even if Intl omits a legacy alias.
+function initTimezones() {
+  const select = $('timezone');
+  const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const fallback = [
+    'America/Los_Angeles',
+    'America/New_York',
+    'America/Chicago',
+    'America/Toronto',
+    'Europe/London',
+    'Europe/Paris',
+    'Asia/Dubai',
+    'Asia/Kolkata',
+    'Asia/Singapore',
+    'Asia/Tokyo',
+    'Australia/Perth',
+    'Australia/Sydney',
+    'Pacific/Auckland',
+  ];
+  let available = fallback;
+  try {
+    if (typeof Intl.supportedValuesOf === 'function')
+      available = Intl.supportedValuesOf('timeZone');
+  } catch {
+    // Browsers without enumeration can still select local or common IANA zones.
+  }
+  const zones = [...new Set(['UTC', detected, ...available])].filter((zone) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: zone });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  select.replaceChildren();
+  for (const zone of zones.sort((a, b) => a.localeCompare(b))) {
+    select.append(new Option(zone + (zone === detected ? ' (detected)' : ''), zone));
+  }
+  select.value = zones.includes(detected) ? detected : 'UTC';
+  $('timezoneHint').textContent =
+    'Detected from your browser: ' + select.value + '. Change it to suit your dashboard.';
 }
+initTimezones();
 const checked = (id) => [...$(id).querySelectorAll('input:checked')].map((x) => x.value);
 let session = null;
+let manualMode = false;
+let accessibleRepos = [];
+let branchRequest = 0;
+let branchesLoaded = false;
+let wantedRepo = '';
+let wantedBranches = null;
+const automaticMode = () => !!session?.oauth && !manualMode;
+const selectedBranches = () => checked('branchOptions');
+const repoReady = () => !!$('repoSelect').value && branchesLoaded && selectedBranches().length > 0;
+function updateSteps() {
+  const automatic = automaticMode();
+  $('automatic').hidden = !session?.oauth;
+  $('manualFields').hidden = automatic;
+  $('manualNotice').hidden = automatic;
+  $('manualMode').textContent = manualMode ? 'Use automatic setup' : 'Use manual setup instead';
+  $('repoStep').hidden = !automatic || !session?.github;
+  $('branchStep').hidden = !automatic || !$('repoSelect').value;
+  $('discordStep').hidden = !automatic || !repoReady();
+  $('messageStep').hidden = !automatic || !repoReady() || !session?.discord;
+  $('discord').disabled = !automatic || !session?.github || !repoReady() || !!session?.discord;
+  $('discord').textContent = session?.discord
+    ? 'Discord channel selected'
+    : 'Connect Discord and choose channel';
+  $('discordHint').textContent = session?.discord
+    ? 'Your Discord server and channel are selected. Create a new dashboard or reuse an eligible webhook message.'
+    : 'Discord will let you select a server and text channel. A permanent dashboard message will be created there.';
+}
+function saveDraft() {
+  try {
+    const fields = {};
+    for (const id of [
+      'repos',
+      'branches',
+      'ids',
+      'existingMessageId',
+      'title',
+      'theme',
+      'minutes',
+      'timezone',
+      'exclude',
+      'authors',
+      'mode',
+      'weeks',
+      'messages',
+      ...Object.keys(defaults).map((k) => 'color-' + k),
+    ]) {
+      const input = $(id);
+      fields[id] = input.type === 'checkbox' ? input.checked : input.value;
+    }
+    sessionStorage.setItem(
+      'gitmetrics-wizard-draft-v1',
+      JSON.stringify({
+        fields,
+        sections: checked('sections'),
+        metrics: checked('metrics'),
+        periods: checked('periods'),
+        repo: $('repoSelect').value || wantedRepo,
+        branches: branchesLoaded ? selectedBranches() : wantedBranches,
+        manualMode,
+      }),
+    );
+  } catch {
+    /* Storage may be unavailable in private contexts. */
+  }
+}
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem('gitmetrics-wizard-draft-v1') || 'null');
+    if (!draft) return;
+    for (const [id, value] of Object.entries(draft.fields || {})) {
+      if (
+        ![
+          'repos',
+          'branches',
+          'ids',
+          'existingMessageId',
+          'title',
+          'theme',
+          'minutes',
+          'timezone',
+          'exclude',
+          'authors',
+          'mode',
+          'weeks',
+          'messages',
+          ...Object.keys(defaults).map((k) => 'color-' + k),
+        ].includes(id)
+      )
+        continue;
+      const input = $(id);
+      if (input.type === 'checkbox') input.checked = value === true;
+      else if (typeof value === 'string') {
+        if (input.tagName !== 'SELECT' || [...input.options].some((o) => o.value === value))
+          input.value = value;
+      }
+    }
+    for (const id of ['sections', 'metrics', 'periods']) {
+      if (Array.isArray(draft[id]))
+        for (const input of $(id).querySelectorAll('input'))
+          input.checked = draft[id].includes(input.value);
+    }
+    wantedRepo = typeof draft.repo === 'string' ? draft.repo : '';
+    wantedBranches = Array.isArray(draft.branches) ? draft.branches : null;
+    manualMode = !!draft.manualMode;
+  } catch {
+    /* Invalid or unavailable storage: use defaults. */
+  }
+}
+restoreDraft();
+
 function config() {
-  const names = split($('repos').value, /,/);
-  const branches = split($('branches').value, /,/);
+  const names = automaticMode()
+    ? $('repoSelect').value
+      ? [$('repoSelect').value]
+      : []
+    : split($('repos').value, /,/);
+  const branches = automaticMode() ? selectedBranches() : split($('branches').value, /,/);
   return {
     repositories: names.map((name) => ({ name, ...(branches.length ? { branches } : {}) })),
     title: $('title').value.trim() || undefined,
@@ -83,10 +236,11 @@ function config() {
     periods: checked('periods').map(Number),
     showCommitMessages: $('messages').checked,
     heatmapWeeks: Number($('weeks').value),
-    mode: $('mode').value,
+    mode: automaticMode() ? 'combined' : $('mode').value,
   };
 }
 function valid(c) {
+  if (automaticMode() && !repoReady()) throw Error('Choose a repository and at least one branch');
   if (!c.periods.length) throw Error('Select at least one time window');
   if (!c.repositories.length || c.repositories.some((r) => !/^[-\w.]+\/[-\w.]+$/.test(r.name)))
     throw Error('Enter valid owner/repository names');
@@ -105,7 +259,17 @@ function el(tag, text, parent, cls) {
 function preview() {
   const c = config(),
     p = $('preview');
+  updateSteps();
+  $('modeField').hidden = automaticMode();
+  $('mode').disabled = automaticMode();
+  $('download').disabled = automaticMode();
   $('colors').hidden = $('theme').value !== 'custom';
+  $('messagesHint').textContent = c.sections.includes('recent')
+    ? 'Controls the commit text shown in Recent commits.'
+    : 'Recent commits is hidden. Checking this option will enable it.';
+  $('weeksHint').textContent = c.sections.includes('heatmap')
+    ? 'Choose 1–26 weeks of contribution history.'
+    : 'Contribution heatmap is hidden. Changing the number of weeks will enable it.';
   p.replaceChildren();
   const theme =
     typeof c.theme === 'object'
@@ -159,9 +323,11 @@ function preview() {
     }
   }
   if (c.sections.includes('heatmap')) {
-    el('h3', 'Commit activity', p);
+    const n = Math.max(1, Math.min(26, Math.trunc(c.heatmapWeeks || 12)));
+    el('h3', 'Commit activity · ' + n + (n === 1 ? ' week' : ' weeks'), p);
     const map = el('div', null, p, 'heat');
-    const n = Math.max(1, Math.min(26, c.heatmapWeeks || 12));
+    map.style.gridTemplateColumns = 'repeat(' + n + ', minmax(0, 1fr))';
+    map.style.maxWidth = n * 17 - 3 + 'px';
     for (let i = 0; i < n * 7; i++) {
       const cell = el('span', null, map, 'cell');
       cell.style.opacity = String([0.12, 0.3, 0.55, 0.8, 1][(i * 13 + Math.floor(i / 7) * 3) % 5]);
@@ -179,15 +345,39 @@ function preview() {
       line.append(c.showCommitMessages ? msg : c.repositories[0]?.name || 'example/repository');
     }
   }
+  const localTime = new Intl.DateTimeFormat(undefined, {
+    timeZone: c.timezone,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date());
+  el('p', 'Preview time: ' + localTime + ' · ' + c.timezone, p, 'small');
   el('p', 'Updated automatically • illustrative data', p, 'small');
   $('install').disabled = !(
+    automaticMode() &&
+    repoReady() &&
     session?.github &&
     session?.discord &&
     c.repositories.length === 1 &&
     c.mode === 'combined'
   );
 }
-$('form').addEventListener('input', preview);
+// A dependent option is an explicit request to see its widget. If a user
+// hides a widget directly, preserve that choice until its dependent setting changes.
+function enableSection(value) {
+  const checkbox = $('sections').querySelector('input[value="' + value + '"]');
+  if (checkbox) checkbox.checked = true;
+}
+function updatePreview(event) {
+  if (event.target === $('messages') && $('messages').checked) enableSection('recent');
+  if (event.target === $('weeks')) {
+    const weeks = Number($('weeks').value);
+    if (Number.isInteger(weeks) && weeks >= 1 && weeks <= 26) enableSection('heatmap');
+  }
+  preview();
+  saveDraft();
+}
+$('form').addEventListener('input', updatePreview);
+$('form').addEventListener('change', updatePreview);
 $('form').addEventListener('submit', (e) => e.preventDefault());
 async function request(path, options) {
   const r = await fetch(path, options);
@@ -195,6 +385,82 @@ async function request(path, options) {
   if (!r.ok) throw Error(data.error || 'Request failed');
   return data;
 }
+async function loadBranches(repo, previous = null) {
+  const requestId = ++branchRequest;
+  branchesLoaded = false;
+  $('branchOptions').replaceChildren();
+  $('branchFilter').value = '';
+  $('branchHint').textContent = repo ? 'Loading branches…' : 'Choose a repository first.';
+  preview();
+  if (!repo) return;
+  try {
+    const data = await request('/api/branches?repository=' + encodeURIComponent(repo));
+    if (requestId !== branchRequest) return;
+    const names = data.branches;
+    const defaults = previous === null ? [data.defaultBranch] : previous;
+    for (const name of names) {
+      const label = el('label', null, $('branchOptions'), 'check');
+      const input = el('input', null, label);
+      input.type = 'checkbox';
+      input.value = name;
+      input.checked = defaults.includes(name);
+      label.append(name + (name === data.defaultBranch ? ' (default)' : ''));
+    }
+    branchesLoaded = true;
+    $('branchHint').textContent = names.length
+      ? 'Select one or more branches. Shared commits are counted once.'
+      : 'No branches found.';
+  } catch (error) {
+    if (requestId !== branchRequest) return;
+    $('branchHint').textContent = 'Could not load branches: ' + error.message;
+  }
+  preview();
+  saveDraft();
+}
+async function loadRepos() {
+  $('repoSelect').disabled = true;
+  $('repoHint').textContent = 'Loading authorized repositories…';
+  try {
+    accessibleRepos = await request('/api/repos');
+    $('repoSelect').replaceChildren(new Option('Choose repository', ''));
+    for (const r of accessibleRepos)
+      $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
+    $('repoHint').textContent = accessibleRepos.length
+      ? 'Choose a repository you administer.'
+      : 'No authorized repositories. Authorize selected repositories on GitHub, then refresh the list.';
+    $('repoSelect').disabled = !accessibleRepos.length;
+    if (accessibleRepos.some((r) => r.name === wantedRepo)) {
+      $('repoSelect').value = wantedRepo;
+      await loadBranches(wantedRepo, wantedBranches);
+    } else {
+      $('repoSelect').value = '';
+      await loadBranches('');
+    }
+  } catch (error) {
+    $('repoHint').textContent = 'Could not load repositories: ' + error.message;
+  }
+  preview();
+}
+$('repoSelect').onchange = () => {
+  wantedRepo = $('repoSelect').value;
+  wantedBranches = null;
+  loadBranches(wantedRepo);
+};
+$('branchFilter').addEventListener('input', () => {
+  const query = $('branchFilter').value.toLowerCase();
+  for (const label of $('branchOptions').children)
+    label.hidden = !label.textContent.toLowerCase().includes(query);
+});
+$('refreshRepos').onclick = () => {
+  wantedRepo = $('repoSelect').value;
+  wantedBranches = branchesLoaded ? selectedBranches() : null;
+  loadRepos();
+};
+$('manualMode').onclick = () => {
+  manualMode = !manualMode;
+  preview();
+  saveDraft();
+};
 async function connect() {
   try {
     session = await request('/api/status');
@@ -202,33 +468,22 @@ async function connect() {
     if (session.appInstallUrl) {
       $('installApp').href = session.appInstallUrl;
       $('installApp').hidden = false;
+      $('refreshRepos').hidden = false;
     }
     $('status').textContent =
       'GitHub: ' +
       (session.github ? 'connected' : 'not connected') +
       ' · Discord: ' +
       (session.discord ? 'channel selected' : 'not connected');
+    $('github').disabled = false;
+    $('github').textContent = session.github ? 'Reconnect GitHub' : 'Connect GitHub';
     for (const key of ['github', 'discord']) {
-      $(key).disabled = key === 'discord' && (!session.github || session.discord);
-      $(key).onclick = () =>
+      $(key).onclick = () => {
+        saveDraft();
         location.assign('/oauth/' + key + '/start?csrf=' + encodeURIComponent(session.csrf));
-      $(key).textContent = session[key] ? 'Reconnect ' + key : 'Connect ' + key;
-    }
-    if (session.github) {
-      const repos = await request('/api/repos');
-      $('repoSelect').hidden = false;
-      const opt = new Option('Choose repository', '');
-      $('repoSelect').replaceChildren(opt);
-      if (!repos.length && session.appInstallUrl)
-        $('status').textContent +=
-          ' · Authorize selected repositories first, then reload this page.';
-      for (const r of repos)
-        $('repoSelect').append(new Option(r.name + (r.private ? ' (private)' : ''), r.name));
-      $('repoSelect').onchange = () => {
-        $('repos').value = $('repoSelect').value;
-        preview();
       };
     }
+    if (session.github) await loadRepos();
   } catch (e) {
     $('status').textContent = session?.oauth
       ? 'Could not load repositories: ' + e.message
@@ -264,11 +519,16 @@ $('install').onclick = async () => {
       throw Error(
         'Automatic install supports a single repository. Use manual setup for multiple repositories.',
       );
+    const messageId = $('existingMessageId').value.trim();
+    if (messageId && !/^\d{15,22}$/.test(messageId))
+      throw Error('Enter a valid Discord message ID or leave it blank');
     if (
       !confirm(
         'Install a new workflow and secret on ' +
           c.repositories[0].name +
-          ' and create a Discord dashboard message?',
+          (messageId
+            ? ' and reuse the selected Discord message?'
+            : ' and create a Discord dashboard message?'),
       )
     )
       return;
@@ -280,6 +540,7 @@ $('install').onclick = async () => {
       body: JSON.stringify({
         repository: c.repositories[0].name,
         config: c,
+        ...(messageId ? { messageId } : {}),
         minutes: Number($('minutes').value),
       }),
     });
@@ -287,6 +548,10 @@ $('install').onclick = async () => {
     const a = el('a', r.repository + ' Actions', $('result'));
     a.href = r.actions;
     session = null;
+    $('status').textContent = 'Setup complete. Refresh the page to start another dashboard.';
+    try {
+      sessionStorage.removeItem('gitmetrics-wizard-draft-v1');
+    } catch {}
   } catch (e) {
     $('result').textContent = e.message;
   } finally {

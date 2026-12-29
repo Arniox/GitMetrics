@@ -312,9 +312,19 @@ async function body(r: Request) {
 }
 async function install(e: Env, s: Stored, r: Request) {
   if (s.data.busy || !s.data.github || !s.data.discord) fail('Connect both accounts first');
-  const b = (await body(r)) as { repository: string; config: Config; minutes: number };
+  const b = (await body(r)) as {
+    repository: string;
+    config: Config;
+    minutes: number;
+    messageId?: string;
+  };
   if (!b || typeof b.repository !== 'string' || !/^[-\w.]+\/[-\w.]+$/.test(b.repository))
     fail('Invalid repository');
+  if (
+    b.messageId !== undefined &&
+    (typeof b.messageId !== 'string' || !/^\d{15,22}$/.test(b.messageId))
+  )
+    return fail('Enter a valid Discord message ID or leave it blank');
   const c = validate({
     ...b.config,
     repositories: [{ name: b.repository, branches: b.config?.repositories?.[0]?.branches }],
@@ -354,17 +364,29 @@ async function install(e: Env, s: Stored, r: Request) {
     );
     const encrypted = seal(hook.url, key.key);
     const url = webhook(hook.url);
-    url.searchParams.set('wait', 'true');
-    const msg = await response<{ id: string }>(
-      await provider(url.toString(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: 'GitMetrics • Awaiting first refresh',
-          allowed_mentions: { parse: [] },
+    let msg: { id: string };
+    if (b.messageId) {
+      url.pathname += '/messages/' + b.messageId;
+      const existing = await provider(url.toString());
+      if (!existing.ok)
+        return fail(
+          'That message is not accessible to the selected webhook. Leave the message ID blank to create a new dashboard.',
+        );
+      msg = await response<{ id: string }>(existing);
+      if (msg.id !== b.messageId) return fail('Discord returned an unexpected message ID');
+    } else {
+      url.searchParams.set('wait', 'true');
+      msg = await response<{ id: string }>(
+        await provider(url.toString(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: 'GitMetrics • Awaiting first refresh',
+            allowed_mentions: { parse: [] },
+          }),
         }),
-      }),
-    );
+      );
+    }
     if (!/^\d{15,22}$/.test(msg.id)) fail('Discord returned an invalid message ID');
     try {
       await response(
@@ -451,6 +473,24 @@ export default {
         if (!s.data.github) return fail('Connect GitHub first');
         await rate(e, r, 'repos', 15);
         return json(await repos(s.data.github));
+      }
+      if (path === '/api/branches' && r.method === 'GET') {
+        if (!s.data.github) return fail('Connect GitHub first');
+        await rate(e, r, 'branches', 30);
+        const token = s.data.github;
+        const repository = u.searchParams.get('repository');
+        const repo = (await repos(token)).find((x) => x.name === repository);
+        if (!repo) return fail('Choose an authorized repository you administer');
+        const branches: string[] = [];
+        for (let page = 1; page <= 10; page++) {
+          const items = await response<{ name: string }[]>(
+            await gh(token, '/repos/' + repo.name + '/branches?per_page=100&page=' + page),
+          );
+          branches.push(...items.map((item) => item.name));
+          if (items.length < 100) break;
+          if (page === 10) return fail('Repository has more than 1000 branches; use manual setup');
+        }
+        return json({ branches, defaultBranch: repo.branch });
       }
       const m = /^\/oauth\/(github|discord)\/(start|callback)$/.exec(path);
       if (m && r.method === 'GET') {
