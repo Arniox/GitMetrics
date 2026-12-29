@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 test('only canonical generated workflows are editable, preserving IDs and rejecting customization', async () => {
   const bundle = await build({
-    entryPoints: [new URL('../src/existing-dashboard.ts', import.meta.url).pathname],
+    entryPoints: [fileURLToPath(new URL('../src/existing-dashboard.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
     format: 'esm',
@@ -56,7 +57,7 @@ test('only canonical generated workflows are editable, preserving IDs and reject
 
 test('identified dashboards round-trip independently and reject mismatched identities', async () => {
   const bundle = await build({
-    entryPoints: [new URL('../src/existing-dashboard.ts', import.meta.url).pathname],
+    entryPoints: [fileURLToPath(new URL('../src/existing-dashboard.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
     format: 'esm',
@@ -66,7 +67,7 @@ test('identified dashboards round-trip independently and reject mismatched ident
     'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0]!.text).toString('base64')
   );
   const maker = await build({
-    entryPoints: [new URL('../../src/workflow.ts', import.meta.url).pathname],
+    entryPoints: [fileURLToPath(new URL('../../src/workflow.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
     format: 'esm',

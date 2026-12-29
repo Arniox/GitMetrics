@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { encrypt, digest } from '../src/crypto.ts';
 import nacl from 'tweetnacl';
 
 test('real Worker routes start OAuth and enforce CSRF on installation', async (t) => {
   const bundle = await build({
-    entryPoints: [new URL('../src/index.ts', import.meta.url).pathname],
+    entryPoints: [fileURLToPath(new URL('../src/index.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
     format: 'esm',
@@ -288,7 +289,7 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
 
 test('two installations in one repository use independent workflows and secrets', async (t) => {
   const bundle = await build({
-    entryPoints: [new URL('../src/index.ts', import.meta.url).pathname],
+    entryPoints: [fileURLToPath(new URL('../src/index.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
     format: 'esm',
