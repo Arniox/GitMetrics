@@ -137,9 +137,9 @@ function updateSteps() {
   $('branchStep').hidden = !automatic || !$('repoSelect').value;
   $('discordStep').hidden = !automatic || !repoReady();
   $('messageStep').hidden = !automatic || !repoReady() || !session?.discord;
-  $('discord').disabled = !automatic || !session?.github || !repoReady() || !!session?.discord;
+  $('discord').disabled = !automatic || !session?.github || !repoReady();
   $('discord').textContent = session?.discord
-    ? 'Discord channel selected'
+    ? 'Reconnect Discord and choose channel'
     : 'Connect Discord and choose channel';
   const ready = setupConnected();
   $('widgetsStep').hidden = !ready;
@@ -289,6 +289,13 @@ function preview() {
   const c = config(),
     p = $('preview');
   updateSteps();
+  let meaningful = false;
+  if (automaticMode()) meaningful = setupConnected();
+  else if (manualMode && setupReady)
+    meaningful =
+      c.repositories.length > 0 && c.repositories.every((r) => /^[-\w.]+\/[-\w.]+$/.test(r.name));
+  $('previewPanel').hidden = !meaningful;
+  if (!meaningful) return;
   $('modeField').hidden = !manualMode || !setupReady;
   $('mode').disabled = !manualMode;
   $('install').hidden = !automaticMode();
@@ -552,6 +559,13 @@ async function loadPublicStats() {
   }
 }
 async function connect() {
+  const oauthError = new URLSearchParams(location.search).get('oauth_error');
+  if (oauthError) {
+    const provider =
+      new URLSearchParams(location.search).get('provider') === 'discord' ? 'Discord' : 'GitHub';
+    $('status').textContent = provider + ' authorization was cancelled or denied.';
+    history.replaceState({}, '', location.pathname);
+  }
   hostedTarget = await findHostedTarget();
   if (hostedTarget) {
     $('hostedSetup').href = hostedTarget.href;

@@ -18,8 +18,10 @@ type Env = {
 type Session = {
   csrf: string;
   github?: string;
+  githubUser?: string;
   discord?: { url: string; guild: string; channel: string };
   oauth?: { provider: 'github' | 'discord'; state: string; verifier: string };
+  pending?: { repository: string; messageId: string };
   busy?: boolean;
 };
 type Stored = { id: string; version: number; expires: number; data: Session; sid: string };
@@ -212,7 +214,7 @@ async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
   if (s.data.busy) fail('Installation in progress');
   if (kind === 'discord' && !s.data.github) fail('Connect GitHub first');
   if (kind === 'discord' && s.data.discord)
-    fail('A Discord channel is already linked; finish setup or start a new session');
+    delete s.data.discord;
   const state = random(),
     verifier = random();
   s.data.oauth = { provider: kind, state, verifier };
