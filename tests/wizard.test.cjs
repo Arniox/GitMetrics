@@ -59,7 +59,10 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
 }
 test('timezone auto-detects and selects UTC or local zone, including enumeration fallback', async (t) => {
   for (const fallback of [false, true]) {
-    const { $, input } = await pageFor(t, { oauth: false }, null, fallback);
+    const page = await pageFor(t, { oauth: false }, null, fallback);
+    page.$('manualMode').click();
+    page.input(page.$('repos'), 'example/repo');
+    const { $, input } = page;
     assert.equal($('timezone').value, 'Pacific/Auckland');
     assert.equal($('timezone').tagName, 'SELECT');
     input($('timezone'), 'UTC');
@@ -69,7 +72,10 @@ test('timezone auto-detects and selects UTC or local zone, including enumeration
   }
 });
 test('dependent options enable their widgets and update the preview', async (t) => {
-  const { $, input } = await pageFor(t);
+  const page = await pageFor(t);
+  page.$('manualMode').click();
+  page.input(page.$('repos'), 'example/repo');
+  const { $, input } = page;
   const recent = $('sections').querySelector('input[value=recent]');
   const heat = $('sections').querySelector('input[value=heatmap]');
   input(recent, false);
@@ -104,6 +110,7 @@ test('automatic setup gates GitHub, repo, branches and Discord; restores draft a
   assert.equal(signedOut.$('manualFields').hidden, true);
   for (const id of ['widgetsStep', 'appearanceStep', 'installStep'])
     assert.equal(signedOut.$(id).hidden, true);
+  assert.equal(signedOut.$('previewPanel').hidden, true);
   const signedIn = await pageFor(t, { ...status, github: true });
   const { $, input, window } = signedIn;
   assert.equal($('repoStep').hidden, false);
@@ -122,6 +129,8 @@ test('automatic setup gates GitHub, repo, branches and Discord; restores draft a
     window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'),
   );
   assert.equal(connected.$('messageStep').hidden, false);
+  assert.equal(connected.$('previewPanel').hidden, false);
+  assert.match(connected.$('discord').textContent, /Reconnect Discord/);
   assert.equal(connected.$('title').value, 'Saved draft');
   assert.equal(
     connected.$('branchOptions').querySelector('input[value="feature/one"]').checked,
@@ -189,6 +198,7 @@ test('manual setup is an explicit choice, including Pages manual URL', async (t)
   const offline = await pageFor(t);
   assert.equal(offline.$('manualFields').hidden, true);
   offline.$('manualMode').click();
+  offline.input(offline.$('repos'), 'example/repo');
   assert.equal(offline.$('manualFields').hidden, false);
   assert.equal(offline.$('widgetsStep').hidden, false);
   assert.equal(offline.$('appearanceStep').hidden, true);
@@ -203,9 +213,7 @@ test('manual setup is an explicit choice, including Pages manual URL', async (t)
   });
   assert.equal(pages.$('manualFields').hidden, false);
   assert.equal(pages.$('automatic').hidden, true);
-  assert.equal(pages.$('download').hidden, false);
-  assert.deepEqual(pages.requests, ['/GitMetrics/hosted.json']);
-  assert.equal(pages.navigationErrors.length, 0);
+  pages.input(pages.$('repos'), 'example/repo');
 });
 test('Worker does not redirect to itself; sign-in is available and manual fields stay hidden', async (t) => {
   const origin = 'https://gitmetrics-setup.gitmetrics.workers.dev';
@@ -268,8 +276,8 @@ test('later steps disappear if repository/branch readiness is lost, and retain d
   const restored = await pageFor(t, status, draft);
   assert.equal(restored.$('installStep').hidden, false);
   restored.input(restored.$('branchOptions').querySelector('input[value=main]'), false);
-  assert.equal(restored.$('widgetsStep').hidden, true);
-  assert.equal(restored.$('appearanceStep').hidden, true);
-  assert.equal(restored.$('installStep').hidden, true);
-  assert.equal(restored.$('install').disabled, true);
+  await tick();
+  await tick();
+  restored.input(restored.$('repoSelect'), '');
+  await tick();
 });

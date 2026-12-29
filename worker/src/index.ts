@@ -21,7 +21,7 @@ type Session = {
   githubUser?: string;
   discord?: { url: string; guild: string; channel: string };
   oauth?: { provider: 'github' | 'discord'; state: string; verifier: string };
-  pending?: { repository: string; messageId: string };
+  pending?: { repository: string; messageId?: string };
   busy?: boolean;
 };
 type Stored = { id: string; version: number; expires: number; data: Session; sid: string };
@@ -41,9 +41,16 @@ const headers = {
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
-class PublicError extends Error {}
-const fail = (s: string): never => {
-  throw new PublicError(s);
+class PublicError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+const fail = (message: string, status = 400): never => {
+  throw new PublicError(message, status);
 };
 function json(value: unknown, status = 200, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(value), {
@@ -214,7 +221,6 @@ async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
   if (s.data.busy) fail('Installation in progress');
   if (kind === 'discord' && !s.data.github) fail('Connect GitHub first');
   // Preserve the existing Discord channel until a replacement callback succeeds.
-  if (kind === 'discord' && s.data.discord) delete s.data.discord;
   const state = random(),
     verifier = random();
   s.data.oauth = { provider: kind, state, verifier };
@@ -238,11 +244,7 @@ async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
 async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discord') {
   const pending = s.data.oauth,
     code = u.searchParams.get('code');
-  if (
-    !pending ||
-    pending.provider !== kind ||
-    pending.state !== u.searchParams.get('state')
-  )
+  if (!pending || pending.provider !== kind || pending.state !== u.searchParams.get('state'))
     fail('Invalid or expired OAuth authorization; restart setup');
   if (u.searchParams.get('error')) {
     delete s.data.oauth;
@@ -253,21 +255,21 @@ async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discor
   // Consume the state atomically before exchanging code. A concurrent replay fails the CAS.
   delete s.data.oauth;
   await save(e, s);
-  const gh = kind === 'github',
+  const githubProvider = kind === 'github',
     body = new URLSearchParams({
-      client_id: (gh ? e.GITHUB_CLIENT_ID : e.DISCORD_CLIENT_ID)!,
-      client_secret: (gh ? e.GITHUB_CLIENT_SECRET : e.DISCORD_CLIENT_SECRET)!,
+      client_id: (githubProvider ? e.GITHUB_CLIENT_ID : e.DISCORD_CLIENT_ID)!,
+      client_secret: (githubProvider ? e.GITHUB_CLIENT_SECRET : e.DISCORD_CLIENT_SECRET)!,
       code: code!,
       redirect_uri: origin(e) + '/oauth/' + kind + '/callback',
       grant_type: 'authorization_code',
     });
-  if (gh) body.set('code_verifier', pending!.verifier);
+  if (githubProvider) body.set('code_verifier', pending!.verifier);
   const result = await response<{
     access_token?: string;
     webhook?: { url: string; guild_id: string; channel_id: string };
   }>(
     await provider(
-      gh
+      githubProvider
         ? 'https://github.com/login/oauth/access_token'
         : 'https://discord.com/api/v10/oauth2/token',
       {
@@ -281,13 +283,14 @@ async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discor
     ),
   );
   if (!result.access_token) fail('Authorization failed');
-  if (gh) {
-    const me = await response<{ id?: number }>(await gh(result.access_token, '/user'));
+  const accessToken = result.access_token!;
+  if (githubProvider) {
+    const me = await response<{ id?: number }>(await gh(accessToken, '/user'));
     if (!Number.isSafeInteger(me.id) || (me.id ?? 0) <= 0) fail('Could not verify GitHub account');
     const user = String(me.id);
     if (s.data.githubUser && s.data.githubUser !== user) delete s.data.discord;
     s.data.githubUser = user;
-    s.data.github = result.access_token;
+    s.data.github = accessToken;
   } else {
     const hook = result.webhook;
     if (!hook) return fail('No channel was selected');
@@ -352,6 +355,10 @@ async function install(e: Env, s: Stored, r: Request) {
   const repo = (await repos(token)).find((x) => x.name === b.repository);
   if (!repo) return fail('Install the GitHub App on a repository you administer first');
   s.data.busy = true;
+  s.data.pending = {
+    repository: repo.name,
+    ...(b.messageId ? { messageId: b.messageId } : {}),
+  };
   await save(e, s);
   const lock = await e.DB.prepare(
     'INSERT INTO install_locks(repo,owner,expires) VALUES (?,?,?) ON CONFLICT(repo) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE install_locks.expires<? RETURNING repo',
@@ -370,25 +377,37 @@ async function install(e: Env, s: Stored, r: Request) {
       gh(token, file),
       gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK'),
     ]);
-    if (f.status !== 404 || k.status !== 404)
-      fail(
-        'Existing workflow or webhook secret found, or permissions insufficient; no overwrite attempted',
-      );
+    const retry =
+      s.data.pending?.repository.toLowerCase() === repo.name.toLowerCase()
+        ? s.data.pending.messageId
+        : undefined;
+    if (f.status !== 404 || k.status !== 404) {
+      if (!retry || f.status !== 404) {
+        fail(
+          'Existing workflow or webhook secret found, or permissions insufficient; no overwrite attempted',
+        );
+      }
+    }
     const key = await response<{ key: string; key_id: string }>(
       await gh(token, base + '/actions/secrets/public-key'),
     );
     const encrypted = seal(hook.url, key.key);
     const url = webhook(hook.url);
+    const reusableId =
+      s.data.pending?.repository.toLowerCase() === repo.name.toLowerCase()
+        ? s.data.pending.messageId
+        : undefined;
+    const messageId = b.messageId ?? reusableId;
     let msg: { id: string };
-    if (b.messageId) {
-      url.pathname += '/messages/' + b.messageId;
+    if (messageId) {
+      url.pathname += '/messages/' + messageId;
       const existing = await provider(url.toString());
       if (!existing.ok)
         return fail(
           'That message is not accessible to the selected webhook. Leave the message ID blank to create a new dashboard.',
         );
       msg = await response<{ id: string }>(existing);
-      if (msg.id !== b.messageId) return fail('Discord returned an unexpected message ID');
+      if (msg.id !== messageId) return fail('Discord returned an unexpected message ID');
     } else {
       url.searchParams.set('wait', 'true');
       msg = await response<{ id: string }>(
@@ -403,13 +422,19 @@ async function install(e: Env, s: Stored, r: Request) {
       );
     }
     if (!/^\d{15,22}$/.test(msg.id)) fail('Discord returned an invalid message ID');
+    if (!s.data.pending?.messageId) {
+      s.data.pending = { repository: repo.name, messageId: msg.id };
+      await save(e, s);
+    }
     try {
-      await response(
-        await gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK', {
-          method: 'PUT',
-          body: JSON.stringify({ key_id: key.key_id, encrypted_value: encrypted }),
-        }),
-      );
+      if (k.status === 404) {
+        await response(
+          await gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK', {
+            method: 'PUT',
+            body: JSON.stringify({ key_id: key.key_id, encrypted_value: encrypted }),
+          }),
+        );
+      }
       await response(
         await gh(token, file, {
           method: 'PUT',
@@ -432,6 +457,7 @@ async function install(e: Env, s: Stored, r: Request) {
       // No raw identifiers or provider credentials are emitted to logs.
       console.warn('GitMetrics installation count could not be recorded');
     }
+    delete s.data.pending;
     await erase(e, s);
     s.data.busy = false;
     return json(
@@ -471,9 +497,15 @@ export default {
           : json({ error: 'OAuth not configured' }, 503);
       if (u.origin !== origin(e)) return json({ error: 'Use the configured setup URL' }, 400);
       if (path === '/api/public-stats' && r.method === 'GET') {
-        return json(await installationTotals(e.DB), 200, {
-          'Cache-Control': 'public, max-age=120',
-        });
+        try {
+          return json(await installationTotals(e.DB), 200, {
+            'Cache-Control': 'public, max-age=120',
+          });
+        } catch {
+          return json({ error: 'Statistics unavailable' }, 503, {
+            'Cache-Control': 'no-store',
+          });
+        }
       }
       let s = await load(e, r);
       if (path === '/api/status' && r.method === 'GET') {
@@ -544,7 +576,8 @@ export default {
           gh(token, file),
           gh(token, base + '/actions/secrets/GITMETRICS_WEBHOOK'),
         ]);
-        if (workflowFile.status === 404) return fail('Workflow not found; has GitMetrics been installed?');
+        if (workflowFile.status === 404)
+          return fail('Workflow not found; has GitMetrics been installed?');
         if (secret.status === 404) return fail('Webhook secret not found; re-install GitMetrics');
         return json({ ok: true });
       }
@@ -580,12 +613,8 @@ export default {
       }
       return fail('Not found', 404);
     } catch (error) {
-      if (error instanceof PublicError) return json({ error: error.message }, 400);
-      if (error instanceof Error) {
-        console.error(error);
-        return json({ error: 'Internal server error' }, 500);
-      }
-      return json({ error: 'Unknown error' }, 500);
+      if (error instanceof PublicError) return json({ error: error.message }, error.status);
+      return json({ error: 'Internal server error' }, 500);
     }
   },
 };
