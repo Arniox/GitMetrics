@@ -425,7 +425,7 @@ async function install(e: Env, s: Stored, r: Request) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            content: 'GitMetrics • Awaiting first refresh',
+            content: 'GitMetrics • Dashboard installed; waiting for GitHub Actions to run',
             allowed_mentions: { parse: [] },
           }),
         }),

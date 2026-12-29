@@ -173,6 +173,7 @@ function saveDraft() {
       'existingMessageId',
       'title',
       'theme',
+      'discordDisplay',
       'minutes',
       'timezone',
       'exclude',
@@ -215,6 +216,7 @@ function restoreDraft() {
           'existingMessageId',
           'title',
           'theme',
+          'discordDisplay',
           'minutes',
           'timezone',
           'exclude',
@@ -260,6 +262,7 @@ function config() {
     repositories: names.map((name) => ({ name, ...(branches.length ? { branches } : {}) })),
     title: $('title').value.trim() || undefined,
     timezone: $('timezone').value,
+    discordDisplay: $('discordDisplay').value,
     theme:
       $('theme').value === 'custom'
         ? Object.fromEntries(Object.keys(defaults).map((k) => [k, $('color-' + k).value]))
@@ -808,7 +811,8 @@ $('install').onclick = async () => {
         minutes: Number($('minutes').value),
       }),
     });
-    $('result').textContent = 'Installed! Open ';
+    $('result').textContent =
+      'Installed! GitHub should queue the first refresh from the installation commit. Check the run in ';
     const a = el('a', r.repository + ' Actions', $('result'));
     a.href = r.actions;
     void loadPublicStats();
@@ -871,7 +875,7 @@ $('download').onclick = () => {
       '  dashboard:',
       '    runs-on: ubuntu-latest',
       '    steps:',
-      '      - uses: Arniox/GitMetrics@v0.1.0',
+      '      - uses: Arniox/GitMetrics@9ce6ef2bbed84f8216a92cfc8eab4aca0f60d7fb',
       '        with:',
       '          config-base64: ' +
         q(btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(c))))),

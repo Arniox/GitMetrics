@@ -3,11 +3,11 @@ export function workflow(
   config: Config,
   ids: Record<string, string>,
   minutes: number,
-  ref = 'v0.1.0',
+  ref = '9ce6ef2bbed84f8216a92cfc8eab4aca0f60d7fb',
 ) {
   validate(config);
   if (![15, 30, 60, 120].includes(minutes)) throw Error('Invalid refresh interval');
-  if (!/^v\d+\.\d+\.\d+$/.test(ref)) throw Error('Invalid action version');
+  if (!/^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$/.test(ref)) throw Error('Invalid action version');
   const cron =
     minutes === 120
       ? '17 */2 * * *'

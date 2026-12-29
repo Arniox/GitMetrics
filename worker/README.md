@@ -70,3 +70,7 @@ The installation-first flow validates GitHub’s returned state against the encr
 ### Disconnecting GitHub during setup
 
 The setup wizard's **Disconnect GitHub** button deletes the current temporary server-side setup session and its browser draft. Discord's selected destination and unfinished configuration in that session are also cleared. It does not log the user out of GitHub, revoke the GitHub App, or remove installed workflows, repository secrets, or Discord messages. To choose a different account, use GitHub's account chooser during sign-in; existing installations may need the existing-installation sign-in option.
+
+### First dashboard refresh
+
+The installer commits the workflow to the target repository's default branch. Its `push` trigger queues the first update using the GitHub App user token, without a separate workflow dispatch. This avoids duplicate runs and does not require the App's Actions write permission. GitHub Actions scheduling, repository policy, permissions, or runner availability can delay or prevent the run; the setup success message indicates installation, not verified job success. Check the target repository's Actions tab for status.

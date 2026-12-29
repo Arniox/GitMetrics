@@ -10,7 +10,11 @@
 
 1. Open the hosted setup wizard and connect GitHub. Authorize the app for selected repositories, then choose a repository and one or more branches.
 2. Connect Discord and select a server and channel in Discord’s authorization dialog. Leave the optional message ID empty to create a dashboard. Customize the widgets, time windows, theme, filters and refresh rate, then install. Alternatively, use the manual workflow generator.
-3. Pin the resulting Discord message if you want it at the top of your channel. Each run **edits that exact message**; it does not post a new message.
+3. The installation commits the workflow, which triggers a first run on push. GitHub Actions may queue or delay it; check the Actions tab if the placeholder remains. Pin the resulting Discord message if desired. Each run **edits that exact message**; it does not post a new message.
+
+### Change an existing dashboard to image-only
+
+Existing workflows keep their pinned Action version and configuration. Update the workflow to a revision that supports image-only display, then set `discordDisplay` to `image` in its configuration. Wizard-generated `config-base64` is base64-encoded JSON: decode it, edit the JSON, re-encode it, and commit the updated workflow. Set `discordDisplay` to `embed` to restore the full embed. The next run edits the same message and removes the previous embed when switching to image-only.
 
 ## Manual installation
 
@@ -49,7 +53,7 @@ jobs:
   dashboard:
     runs-on: ubuntu-latest
     steps:
-      - uses: Arniox/GitMetrics@v0.1.0
+      - uses: Arniox/GitMetrics@9ce6ef2bbed84f8216a92cfc8eab4aca0f60d7fb
         with:
           webhook: ${{ secrets.GITMETRICS_WEBHOOK }}
           message-ids: '{"combined":"123456789012345678"}'
@@ -78,6 +82,7 @@ All data widgets can be disabled or enabled independently, and all metrics and t
 | exclude | Glob array, e.g. `["**/package-lock.json","**/dist/**","**/*.generated.cs"]`. |
 | authors | Case-insensitive email glob array; empty means all authors. |
 | showCommitMessages | Boolean, false by default. |
+| discordDisplay | `embed` (default) or `image` (PNG attachment only, no extra Discord embed). |
 | mode | `combined` (default) or `separate`. |
 
 Example configuration:

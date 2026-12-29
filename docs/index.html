@@ -250,6 +250,16 @@
                 </select></label
               >
             </div>
+            <label
+              >Discord message<select id="discordDisplay">
+                <option value="embed">Full embed and dashboard image</option>
+                <option value="image">Dashboard image only</option>
+              </select></label
+            >
+            <p class="small">
+              Image-only removes the extra Discord text and embed; your selected widgets remain on
+              the image.
+            </p>
             <div id="colors" class="checks" hidden></div>
             <label
               >Timezone<select id="timezone">
@@ -316,7 +326,8 @@
           <div class="previewhead"><span>LIVE PREVIEW</span><span>Sample data</span></div>
           <div id="preview" class="preview"></div>
           <p class="small">
-            Illustrative preview; your real dashboard is rendered as PNG and a native Discord embed.
+            Illustrative dashboard image preview; the Discord message format is selected under
+            appearance.
           </p>
         </aside>
       </div>

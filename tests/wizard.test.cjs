@@ -472,3 +472,22 @@ test('repository options are grouped by visibility and filtered within groups', 
   assert.equal(groups().length, 0);
   assert.equal($('repoEmpty').hidden, false);
 });
+
+test('Discord image-only choice survives redirect and is included in installation configuration', async (t) => {
+  const status = { oauth: true, github: true, discord: true, csrf: 'test' };
+  const page = await pageFor(t, status);
+  page.input(page.$('repoSelect'), 'example/repo');
+  await tick();
+  page.$('continueAppearance').click();
+  page.input(page.$('discordDisplay'), 'image');
+  const restored = await pageFor(
+    t,
+    status,
+    page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'),
+  );
+  assert.equal(restored.$('discordDisplay').value, 'image');
+  restored.$('continueInstall').click();
+  await restored.$('install').onclick();
+  assert.equal(restored.posts[0].config.discordDisplay, 'image');
+  assert.match(restored.$('result').textContent, /first refresh/);
+});
