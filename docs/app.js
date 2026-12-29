@@ -118,12 +118,20 @@ let waitingForGithub = false;
 let repoLoadInProgress = false;
 let wantedRepo = '';
 let wantedBranches = null;
+let existingDashboard = null;
+let dashboardCheck = 0;
+let dashboardReady = false;
 const automaticMode = () => !!session?.oauth && !manualMode;
 const selectedBranches = () => checked('branchOptions');
 const repoReady = () => !!$('repoSelect').value && branchesLoaded && selectedBranches().length > 0;
 const setupConnected = () =>
   setupReady &&
-  (manualMode || (automaticMode() && session?.github && repoReady() && session?.discord));
+  (manualMode ||
+    (automaticMode() &&
+      session?.github &&
+      repoReady() &&
+      dashboardReady &&
+      (existingDashboard || session?.discord)));
 function updateSteps() {
   const automatic = automaticMode();
   $('automatic').hidden = !automatic;
@@ -139,7 +147,9 @@ function updateSteps() {
   $('githubAccountOptions').hidden = !session?.github;
   $('repoStep').hidden = !automatic || !session?.github;
   $('branchStep').hidden = !automatic || !$('repoSelect').value;
-  $('discordStep').hidden = !automatic || !repoReady();
+  $('dashboardStatus').hidden = !automatic || !$('repoSelect').value;
+  $('discordStep').hidden = !automatic || !repoReady() || !dashboardReady || !!existingDashboard;
+  $('install').textContent = existingDashboard ? 'Save dashboard changes' : 'Install automatically';
   $('messageStep').hidden = !automatic || !repoReady() || !session?.discord;
   $('discord').disabled = !automatic || !session?.github || !repoReady();
   $('discord').textContent = session?.discord
@@ -411,7 +421,7 @@ function preview() {
     !installationComplete &&
     repoReady() &&
     session?.github &&
-    session?.discord &&
+    (existingDashboard || session?.discord) &&
     c.repositories.length === 1 &&
     c.mode === 'combined'
   );
@@ -566,6 +576,62 @@ document.addEventListener('click', (event) => {
   if (!$('repoPicker').contains(event.target)) closeRepoPopup();
 });
 $('repoSearch').addEventListener('input', renderRepoOptions);
+function applyExistingConfig(config, minutes) {
+  $('title').value = config.title ?? '';
+  $('minutes').value = String(minutes);
+  $('discordDisplay').value = config.discordDisplay ?? 'embed';
+  const zone = config.timezone ?? 'UTC';
+  if (![...$('timezone').options].some((option) => option.value === zone))
+    $('timezone').append(new Option(zone, zone));
+  $('timezone').value = zone;
+  $('exclude').value = (config.exclude ?? []).join('\n');
+  $('authors').value = (config.authors ?? []).join('\n');
+  $('weeks').value = String(config.heatmapWeeks ?? 12);
+  $('messages').checked = config.showCommitMessages === true;
+  $('theme').value = typeof config.theme === 'object' ? 'custom' : (config.theme ?? 'dark');
+  if (typeof config.theme === 'object')
+    for (const key of Object.keys(defaults)) $('color-' + key).value = config.theme[key];
+  for (const [id, values] of [
+    ['sections', config.sections ?? Object.keys(sections)],
+    ['metrics', config.metrics ?? ['commits', 'added', 'deleted', 'net']],
+    ['periods', (config.periods ?? [1, 7, 30]).map(String)],
+  ])
+    for (const input of $(id).querySelectorAll('input'))
+      input.checked = values.includes(input.value);
+}
+async function loadSelectedRepo(repo, previous = null) {
+  const requestId = ++dashboardCheck;
+  existingDashboard = null;
+  dashboardReady = false;
+  $('dashboardStatus').textContent = repo ? 'Checking for an existing dashboard…' : '';
+  preview();
+  if (!repo) {
+    await loadBranches('');
+    return;
+  }
+  try {
+    const result = await request('/api/dashboard?repository=' + encodeURIComponent(repo));
+    if (requestId !== dashboardCheck) return;
+    if (result.exists) {
+      existingDashboard = { sha: result.sha, repository: repo };
+      applyExistingConfig(result.config, result.minutes);
+      previous = result.config.repositories?.[0]?.branches ?? null;
+      $('dashboardStatus').textContent =
+        'Existing dashboard found. Edit its settings below; the current Discord message and webhook will be kept.';
+    } else {
+      $('dashboardStatus').textContent =
+        'No existing dashboard found. Connect Discord to create one.';
+    }
+    dashboardReady = true;
+    await loadBranches(repo, previous);
+  } catch (error) {
+    if (requestId !== dashboardCheck) return;
+    $('dashboardStatus').textContent = 'Cannot edit this dashboard automatically: ' + error.message;
+    dashboardReady = false;
+    await loadBranches('');
+  }
+  preview();
+}
 async function loadRepos() {
   if (repoLoadInProgress) return;
   repoLoadInProgress = true;
@@ -586,10 +652,10 @@ async function loadRepos() {
     $('repoAccessOptions').open = accessibleRepos.length === 0;
     if (accessibleRepos.some((r) => r.name === wantedRepo)) {
       $('repoSelect').value = wantedRepo;
-      await loadBranches(wantedRepo, wantedBranches);
+      await loadSelectedRepo(wantedRepo, wantedBranches);
     } else {
       $('repoSelect').value = '';
-      await loadBranches('');
+      await loadSelectedRepo('');
     }
   } catch (error) {
     $('repoHint').textContent = 'Could not load repositories: ' + error.message;
@@ -604,7 +670,7 @@ $('repoSelect').onchange = () => {
   wantedRepo = $('repoSelect').value;
   wantedBranches = null;
   renderRepoOptions();
-  loadBranches(wantedRepo);
+  loadSelectedRepo(wantedRepo);
 };
 $('branchFilter').addEventListener('input', () => {
   const query = $('branchFilter').value.toLowerCase();
@@ -785,34 +851,37 @@ $('install').onclick = async () => {
       throw Error(
         'Automatic install supports a single repository. Use manual setup for multiple repositories.',
       );
-    const messageId = $('existingMessageId').value.trim();
+    const messageId = existingDashboard ? '' : $('existingMessageId').value.trim();
     if (messageId && !/^\d{15,22}$/.test(messageId))
       throw Error('Enter a valid Discord message ID or leave it blank');
-    if (
-      !confirm(
-        'Install a new workflow and secret on ' +
-          c.repositories[0].name +
-          (messageId
-            ? ' and reuse the selected Discord message?'
-            : ' and create a Discord dashboard message?'),
-      )
-    )
-      return;
+    const prompt = existingDashboard
+      ? 'Save these settings to the existing dashboard workflow in ' +
+        c.repositories[0].name +
+        '? The existing Discord message and webhook will be kept.'
+      : 'Install a new workflow and secret on ' +
+        c.repositories[0].name +
+        (messageId
+          ? ' and reuse the selected Discord message?'
+          : ' and create a Discord dashboard message?');
+    if (!confirm(prompt)) return;
     installing = true;
     preview();
-    $('result').textContent = 'Installing…';
-    const r = await request('/api/install', {
+    $('result').textContent = existingDashboard ? 'Saving dashboard…' : 'Installing…';
+    const editing = existingDashboard;
+    const r = await request(editing ? '/api/dashboard' : '/api/install', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf },
       body: JSON.stringify({
         repository: c.repositories[0].name,
+        ...(editing ? { sha: editing.sha } : {}),
         config: c,
         ...(messageId ? { messageId } : {}),
         minutes: Number($('minutes').value),
       }),
     });
-    $('result').textContent =
-      'Installed! GitHub should queue the first refresh from the installation commit. Check the run in ';
+    $('result').textContent = editing
+      ? 'Settings saved! GitHub should queue an update. Check the run in '
+      : 'Installed! GitHub should queue the first refresh from the installation commit. Check the run in ';
     const a = el('a', r.repository + ' Actions', $('result'));
     a.href = r.actions;
     void loadPublicStats();
@@ -875,7 +944,7 @@ $('download').onclick = () => {
       '  dashboard:',
       '    runs-on: ubuntu-latest',
       '    steps:',
-      '      - uses: Arniox/GitMetrics@9ce6ef2bbed84f8216a92cfc8eab4aca0f60d7fb',
+      '      - uses: Arniox/GitMetrics@v0.2.0',
       '        with:',
       '          config-base64: ' +
         q(btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(c))))),

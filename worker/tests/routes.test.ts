@@ -118,8 +118,53 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   t.after(() => {
     globalThis.fetch = originalFetch;
   });
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const conf = {
+    repositories: [{ name: 'owner/repo', branches: ['main'] }],
+    metrics: ['commits', 'deleted'],
+    mode: 'combined',
+  };
+  const encoded = Buffer.from(JSON.stringify(conf)).toString('base64');
+  const fixture = [
+    'name: GitMetrics dashboard',
+    'on:',
+    '  push:',
+    '  schedule:',
+    "    - cron: '17,47 * * * *'",
+    '  workflow_dispatch:',
+    'permissions:',
+    '  contents: read',
+    'concurrency:',
+    '  group: gitmetrics-dashboard',
+    '  cancel-in-progress: false',
+    'jobs:',
+    '  dashboard:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - uses: Arniox/GitMetrics@v0.1.0',
+    '        with:',
+    `          config-base64: '${encoded}'`,
+    '          webhook: ${{ secrets.GITMETRICS_WEBHOOK }}',
+    `          message-ids: '{"combined":"123456789012345678"}'`,
+    '          token: ${{ secrets.GITMETRICS_READ_TOKEN || github.token }}',
+    '',
+  ].join('\n');
+  let written: any = null;
+  let modified = false;
+  globalThis.fetch = (async (input: RequestInfo | URL, options?: RequestInit) => {
     const url = String(input);
+    if (url.includes('/contents/.github/workflows/gitmetrics.yml')) {
+      if (options?.method === 'PUT') {
+        written = JSON.parse(String(options.body));
+        return Response.json({});
+      }
+      const text = modified ? fixture + '# extra\n' : fixture;
+      return Response.json({
+        sha: 'a'.repeat(40),
+        content: Buffer.from(text).toString('base64'),
+        encoding: 'base64',
+        size: text.length,
+      });
+    }
     if (url.includes('/user/installations?')) return Response.json({ installations: [{ id: 1 }] });
     if (url.includes('/user/installations/1/repositories'))
       return Response.json({
@@ -140,6 +185,43 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const branches = await worker.fetch(req('/api/branches?repository=owner%2Frepo'), env);
   assert.equal(branches.status, 200);
   assert.deepEqual(await branches.json(), { branches: ['main', 'develop'], defaultBranch: 'main' });
+  const dashboard = await worker.fetch(req('/api/dashboard?repository=owner%2Frepo'), env);
+  assert.equal(dashboard.status, 200);
+  assert.deepEqual((await dashboard.json()).config, conf);
+  const updateBody = {
+    repository: 'owner/repo',
+    sha: 'a'.repeat(40),
+    config: { ...conf, discordDisplay: 'image' },
+    minutes: 30,
+  };
+  const sendUpdate = (body: unknown, requestOrigin = origin) =>
+    worker.fetch(
+      req('/api/dashboard', {
+        method: 'POST',
+        headers: {
+          Origin: requestOrigin,
+          'X-CSRF-Token': csrf,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+  assert.equal((await sendUpdate(updateBody, 'https://evil.example')).status, 400);
+  assert.equal((await sendUpdate({ ...updateBody, sha: 'b'.repeat(40) })).status, 409);
+  assert.equal(written, null);
+  const okUpdate = await sendUpdate(updateBody);
+  assert.equal(okUpdate.status, 200);
+  assert.equal(written.sha, 'a'.repeat(40));
+  const decodedWorkflow = Buffer.from(written.content, 'base64').toString('utf8');
+  assert.match(decodedWorkflow, /123456789012345678/);
+  assert.match(decodedWorkflow, /secrets.GITMETRICS_WEBHOOK/);
+  assert.match(decodedWorkflow, /Arniox\/GitMetrics@v0.2.0/);
+  modified = true;
+  written = null;
+  const unsupported = await sendUpdate(updateBody);
+  assert.equal(unsupported.status, 400);
+  assert.equal(written, null);
   const deniedDisconnect = await worker.fetch(
     req('/api/disconnect', {
       method: 'POST',

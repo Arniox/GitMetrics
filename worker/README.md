@@ -74,3 +74,7 @@ The setup wizard's **Disconnect GitHub** button deletes the current temporary se
 ### First dashboard refresh
 
 The installer commits the workflow to the target repository's default branch. Its `push` trigger queues the first update using the GitHub App user token, without a separate workflow dispatch. This avoids duplicate runs and does not require the App's Actions write permission. GitHub Actions scheduling, repository policy, permissions, or runner availability can delay or prevent the run; the setup success message indicates installation, not verified job success. Check the target repository's Actions tab for status.
+
+### Editing an existing dashboard
+
+Selecting a repository with a supported generated GitMetrics workflow loads its configuration and schedule automatically. Saving requires GitHub authorization and an explicit confirmation; it preserves the existing message ID and repository secret, without requesting Discord OAuth again. The Worker checks the workflow content against the generator and uses GitHub's file SHA to reject concurrent edits. Customized, separate-dashboard, or otherwise unsupported workflows must be edited manually. The resulting commit normally triggers a GitHub Actions refresh.

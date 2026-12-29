@@ -1,3 +1,4 @@
+import { parseExistingDashboard } from './existing-dashboard';
 import { selectPending, assertResourcesAvailable, type PendingInstall } from './install-state';
 import { validate, type Config } from '../../src/config.js';
 import { workflow } from '../../src/workflow.js';
@@ -489,6 +490,35 @@ async function install(e: Env, s: Stored, r: Request) {
     }
   }
 }
+async function existingDashboard(e: Env, s: Stored, repoName: string) {
+  if (!s.data.github) return fail('Connect GitHub first');
+  const token = s.data.github;
+  const repo = (await repos(token)).find((item) => item.name === repoName);
+  if (!repo) return fail('Choose an authorized repository you administer');
+  const path = '/repos/' + repo.name + '/contents/.github/workflows/gitmetrics.yml';
+  const file = await gh(token, path + '?ref=' + encodeURIComponent(repo.branch));
+  if (file.status === 404) return { exists: false as const, repo, path };
+  const item = await response<{ sha: string; content: string; encoding: string; size: number }>(
+    file,
+  );
+  if (
+    item.encoding !== 'base64' ||
+    typeof item.content !== 'string' ||
+    item.size > 50000 ||
+    !/^[a-f0-9]{40}$/.test(item.sha)
+  )
+    return fail('Cannot safely read this workflow');
+  let parsed: ReturnType<typeof parseExistingDashboard>;
+  try {
+    parsed = parseExistingDashboard(
+      Buffer.from(item.content.replace(/\s/g, ''), 'base64').toString('utf8'),
+      repo.name,
+    );
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'Cannot safely edit this workflow');
+  }
+  return { exists: true as const, repo, path, sha: item.sha, ...parsed };
+}
 export default {
   async fetch(r: Request, e: Env): Promise<Response> {
     const u = new URL(r.url),
@@ -577,6 +607,67 @@ export default {
           if (page === 10) return fail('Repository has at least 1000 branches; use manual setup');
         }
         return json({ branches, defaultBranch: repo.branch });
+      }
+      if (path === '/api/dashboard' && r.method === 'GET') {
+        await rate(e, r, 'repos', 15);
+        const result = await existingDashboard(e, s, u.searchParams.get('repository') ?? '');
+        if (!result.exists) return json({ exists: false });
+        return json({
+          exists: true,
+          sha: result.sha,
+          config: result.config,
+          minutes: result.minutes,
+        });
+      }
+      if (path === '/api/dashboard' && r.method === 'POST') {
+        if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)
+          return fail('Invalid session');
+        if (s.data.busy) return fail('Installation in progress');
+        await rate(e, r, 'install', 5);
+        const requested = (await body(r)) as {
+          repository?: string;
+          sha?: string;
+          config?: Config;
+          minutes?: number;
+        };
+        if (
+          !requested ||
+          typeof requested.repository !== 'string' ||
+          typeof requested.sha !== 'string' ||
+          !requested.config ||
+          typeof requested.minutes !== 'number'
+        )
+          return fail('Invalid dashboard update');
+        const current = await existingDashboard(e, s, requested.repository);
+        if (!current.exists || current.sha !== requested.sha)
+          return fail('The workflow changed. Reload its settings before saving.', 409);
+        const config = validate({
+          ...requested.config,
+          repositories: [
+            { name: current.repo.name, branches: requested.config.repositories?.[0]?.branches },
+          ],
+          mode: 'combined',
+        });
+        const updated = workflow(config, current.ids, requested.minutes);
+        const result = await gh(s.data.github!, current.path, {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: 'Update GitMetrics dashboard settings',
+            content: Buffer.from(updated).toString('base64'),
+            sha: current.sha,
+            branch: current.repo.branch,
+          }),
+        });
+        if (result.status === 409 || result.status === 422)
+          return fail(
+            'The workflow changed or cannot be updated. Reload its settings and check repository permissions.',
+            409,
+          );
+        await response(result);
+        return json({
+          repository: current.repo.name,
+          actions: 'https://github.com/' + current.repo.name + '/actions',
+        });
       }
       if (path === '/api/disconnect' && r.method === 'POST') {
         if (r.headers.get('Origin') !== origin(e) || r.headers.get('X-CSRF-Token') !== s.data.csrf)

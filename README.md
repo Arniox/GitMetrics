@@ -14,7 +14,7 @@
 
 ### Change an existing dashboard to image-only
 
-Existing workflows keep their pinned Action version and configuration. Update the workflow to a revision that supports image-only display, then set `discordDisplay` to `image` in its configuration. Wizard-generated `config-base64` is base64-encoded JSON: decode it, edit the JSON, re-encode it, and commit the updated workflow. Set `discordDisplay` to `embed` to restore the full embed. The next run edits the same message and removes the previous embed when switching to image-only.
+Select an existing repository in the hosted wizard to load and edit a supported GitMetrics-generated dashboard; existing message IDs and webhook secrets are retained. The wizard refuses to overwrite customized workflows it cannot safely parse. Alternatively, update the workflow manually to an Action version that supports image-only display and set `discordDisplay` to `image` in its configuration. Wizard-generated `config-base64` is base64-encoded JSON: decode it, edit the JSON, re-encode it, and commit the updated workflow. Set `discordDisplay` to `embed` to restore the full embed. The next run edits the same message and removes the previous embed when switching to image-only.
 
 ## Manual installation
 
@@ -53,7 +53,7 @@ jobs:
   dashboard:
     runs-on: ubuntu-latest
     steps:
-      - uses: Arniox/GitMetrics@9ce6ef2bbed84f8216a92cfc8eab4aca0f60d7fb
+      - uses: Arniox/GitMetrics@v0.2.0
         with:
           webhook: ${{ secrets.GITMETRICS_WEBHOOK }}
           message-ids: '{"combined":"123456789012345678"}'

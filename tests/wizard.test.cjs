@@ -34,6 +34,7 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
       return { ok: true, json: async () => ({ url: options.hosted || '' }) };
     const payload = {
       '/api/status': status,
+      '/api/dashboard': options.dashboard ?? { exists: false },
       '/api/disconnect': { ok: true },
       '/api/public-stats': options.stats,
       '/api/repos': options.repos ?? [{ name: 'example/repo', private: true, branch: 'main' }],
@@ -44,7 +45,20 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
         actions: 'https://github.com/example/repo/actions',
       },
     }[path];
-    if (path === '/api/install') posts.push(JSON.parse(requestOptions.body));
+    if (
+      path === '/api/install' ||
+      (path === '/api/dashboard' && requestOptions?.method === 'POST')
+    ) {
+      posts.push(JSON.parse(requestOptions.body));
+      if (path === '/api/dashboard')
+        return {
+          ok: true,
+          json: async () => ({
+            repository: 'example/repo',
+            actions: 'https://github.com/example/repo/actions',
+          }),
+        };
+    }
     return { ok: payload !== undefined, json: async () => payload };
   };
   window.eval(js);
@@ -490,4 +504,48 @@ test('Discord image-only choice survives redirect and is included in installatio
   await restored.$('install').onclick();
   assert.equal(restored.posts[0].config.discordDisplay, 'image');
   assert.match(restored.$('result').textContent, /first refresh/);
+});
+
+test('existing dashboard is detected and settings load without reconnecting Discord', async (t) => {
+  const existing = {
+    exists: true,
+    sha: 'a'.repeat(40),
+    minutes: 30,
+    config: {
+      repositories: [{ name: 'example/repo', branches: ['main'] }],
+      timezone: 'Pacific/Auckland',
+      theme: 'dark',
+      periods: [1, 7, 30],
+      metrics: ['commits', 'added', 'deleted', 'net'],
+      sections: ['stats', 'chart'],
+      discordDisplay: 'image',
+      showCommitMessages: true,
+      heatmapWeeks: 9,
+      mode: 'combined',
+    },
+  };
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'test' },
+    null,
+    false,
+    { dashboard: existing },
+  );
+  page.input(page.$('repoSelect'), 'example/repo');
+  await tick();
+  await tick();
+  assert.match(page.$('dashboardStatus').textContent, /Existing dashboard found/);
+  assert.equal(page.$('discordStep').hidden, true);
+  assert.equal(page.$('widgetsStep').hidden, false);
+  assert.equal(page.$('discordDisplay').value, 'image');
+  assert.equal(page.$('weeks').value, '9');
+  assert.equal(page.$('metrics').querySelector('input[value=deleted]').checked, true);
+  page.$('continueAppearance').click();
+  page.$('continueInstall').click();
+  assert.match(page.$('install').textContent, /Save dashboard changes/);
+  await page.$('install').onclick();
+  assert.equal(page.posts[0].sha, 'a'.repeat(40));
+  assert.equal(page.posts[0].config.discordDisplay, 'image');
+  assert.ok(page.posts[0].config.metrics.includes('deleted'));
+  assert.equal('messageId' in page.posts[0], false);
 });

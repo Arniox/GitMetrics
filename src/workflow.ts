@@ -3,7 +3,7 @@ export function workflow(
   config: Config,
   ids: Record<string, string>,
   minutes: number,
-  ref = '9ce6ef2bbed84f8216a92cfc8eab4aca0f60d7fb',
+  ref = 'v0.2.0',
 ) {
   validate(config);
   if (![15, 30, 60, 120].includes(minutes)) throw Error('Invalid refresh interval');
