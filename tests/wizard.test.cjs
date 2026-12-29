@@ -494,15 +494,18 @@ test('Discord image-only choice survives redirect and is included in installatio
   await tick();
   page.$('continueAppearance').click();
   page.input(page.$('discordDisplay'), 'image');
+  page.input(page.$('imageWidth'), '3072');
   const restored = await pageFor(
     t,
     status,
     page.window.sessionStorage.getItem('gitmetrics-wizard-draft-v1'),
   );
   assert.equal(restored.$('discordDisplay').value, 'image');
+  assert.equal(restored.$('imageWidth').value, '3072');
   restored.$('continueInstall').click();
   await restored.$('install').onclick();
   assert.equal(restored.posts[0].config.discordDisplay, 'image');
+  assert.equal(restored.posts[0].config.imageWidth, 3072);
   assert.match(restored.$('result').textContent, /first refresh/);
 });
 
@@ -519,6 +522,7 @@ test('existing dashboard is detected and settings load without reconnecting Disc
       metrics: ['commits', 'added', 'deleted', 'net'],
       sections: ['stats', 'chart'],
       discordDisplay: 'image',
+      imageWidth: 1536,
       showCommitMessages: true,
       heatmapWeeks: 9,
       mode: 'combined',
@@ -538,6 +542,7 @@ test('existing dashboard is detected and settings load without reconnecting Disc
   assert.equal(page.$('discordStep').hidden, true);
   assert.equal(page.$('widgetsStep').hidden, false);
   assert.equal(page.$('discordDisplay').value, 'image');
+  assert.equal(page.$('imageWidth').value, '1536');
   assert.equal(page.$('weeks').value, '9');
   assert.equal(page.$('metrics').querySelector('input[value=deleted]').checked, true);
   page.$('continueAppearance').click();

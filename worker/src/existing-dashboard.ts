@@ -21,6 +21,7 @@ const allowed = new Set([
   'heatmapWeeks',
   'periods',
   'discordDisplay',
+  'imageWidth',
 ]);
 
 export function parseExistingDashboard(content: string, repository: string) {

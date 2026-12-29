@@ -184,6 +184,7 @@ function saveDraft() {
       'title',
       'theme',
       'discordDisplay',
+      'imageWidth',
       'minutes',
       'timezone',
       'exclude',
@@ -227,6 +228,7 @@ function restoreDraft() {
           'title',
           'theme',
           'discordDisplay',
+          'imageWidth',
           'minutes',
           'timezone',
           'exclude',
@@ -273,6 +275,7 @@ function config() {
     title: $('title').value.trim() || undefined,
     timezone: $('timezone').value,
     discordDisplay: $('discordDisplay').value,
+    imageWidth: Number($('imageWidth').value),
     theme:
       $('theme').value === 'custom'
         ? Object.fromEntries(Object.keys(defaults).map((k) => [k, $('color-' + k).value]))
@@ -580,6 +583,7 @@ function applyExistingConfig(config, minutes) {
   $('title').value = config.title ?? '';
   $('minutes').value = String(minutes);
   $('discordDisplay').value = config.discordDisplay ?? 'embed';
+  $('imageWidth').value = String(config.imageWidth ?? 2048);
   const zone = config.timezone ?? 'UTC';
   if (![...$('timezone').options].some((option) => option.value === zone))
     $('timezone').append(new Option(zone, zone));

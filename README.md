@@ -69,40 +69,41 @@ The schedule is UTC and Actions may delay runs. Pushes run when the workflow exi
 
 All data widgets can be disabled or enabled independently, and all metrics and time windows individually selected. Compare is an optional sub-widget of statistics.
 
-| Setting | Options / default |
-| --- | --- |
-| repositories | Array of `{name:"owner/repo",branches:["main","develop"]}`; defaults to current repository's default branch. |
-| title | Optional display title, max 100 characters. |
-| periods | Array of 1, 7, 30; defaults to all three. |
-| metrics | `commits`, `added`, `deleted`, `net`, `churn`, `files`, `contributors`; defaults to first four. |
-| sections | `stats`, `comparison`, `heatmap`, `chart`, `recent`; defaults to all. |
-| theme | `dark`, `light`, or object of hex colors: background, panel, text, muted, accent, negative. |
-| timezone | IANA zone, e.g. `Pacific/Auckland`; default UTC in the Action; the wizard detects your browser timezone. |
-| heatmapWeeks | Integer 1–26, default 12. |
-| exclude | Glob array, e.g. `["**/package-lock.json","**/dist/**","**/*.generated.cs"]`. |
-| authors | Case-insensitive email glob array; empty means all authors. |
-| showCommitMessages | Boolean, false by default. |
-| discordDisplay | `embed` (default) or `image` (PNG attachment only, no extra Discord embed). |
-| mode | `combined` (default) or `separate`. |
+| Setting            | Options / default                                                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| repositories       | Array of `{name:"owner/repo",branches:["main","develop"]}`; defaults to current repository's default branch.                            |
+| title              | Optional display title, max 100 characters.                                                                                             |
+| periods            | Array of 1, 7, 30; defaults to all three.                                                                                               |
+| metrics            | `commits`, `added`, `deleted`, `net`, `churn`, `files`, `contributors`; defaults to first four.                                         |
+| sections           | `stats`, `comparison`, `heatmap`, `chart`, `recent`; defaults to all.                                                                   |
+| theme              | `dark`, `light`, or object of hex colors: background, panel, text, muted, accent, negative.                                             |
+| timezone           | IANA zone, e.g. `Pacific/Auckland`; default UTC in the Action; the wizard detects your browser timezone.                                |
+| heatmapWeeks       | Integer 1–26, default 12.                                                                                                               |
+| exclude            | Glob array, e.g. `["**/package-lock.json","**/dist/**","**/*.generated.cs"]`.                                                           |
+| authors            | Case-insensitive email glob array; empty means all authors.                                                                             |
+| showCommitMessages | Boolean, false by default.                                                                                                              |
+| discordDisplay     | `embed` (default) or `image` (PNG attachment only, no extra Discord embed).                                                             |
+| imageWidth         | PNG width: `1024`, `1536`, `2048` (default), or `3072` pixels. Discord controls display size; opening the image shows the extra detail. |
+| mode               | `combined` (default) or `separate`.                                                                                                     |
 
 Example configuration:
 
 ```json
 {
   "repositories": [
-    {"name":"Arniox/project-api","branches":["main"]},
-    {"name":"Arniox/project-web","branches":["main","develop"]}
+    { "name": "Arniox/project-api", "branches": ["main"] },
+    { "name": "Arniox/project-web", "branches": ["main", "develop"] }
   ],
-  "title":"Development activity",
-  "periods":[1,7,30],
-  "metrics":["commits","added","deleted","net","churn","files","contributors"],
-  "sections":["stats","comparison","chart","heatmap","recent"],
-  "theme":"dark",
-  "mode":"combined",
-  "timezone":"Pacific/Auckland",
-  "exclude":["**/package-lock.json","**/dist/**","**/*.generated.cs"],
-  "heatmapWeeks":16,
-  "showCommitMessages":false
+  "title": "Development activity",
+  "periods": [1, 7, 30],
+  "metrics": ["commits", "added", "deleted", "net", "churn", "files", "contributors"],
+  "sections": ["stats", "comparison", "chart", "heatmap", "recent"],
+  "theme": "dark",
+  "mode": "combined",
+  "timezone": "Pacific/Auckland",
+  "exclude": ["**/package-lock.json", "**/dist/**", "**/*.generated.cs"],
+  "heatmapWeeks": 16,
+  "showCommitMessages": false
 }
 ```
 
@@ -154,4 +155,3 @@ npm run demo
 CI builds strict TypeScript and runs unit/integration tests (local Git fixtures, render metadata, mocked Discord API), plus DOM-based wizard regression tests. Tags matching `v*.*.*` trigger the release workflow. The example images are deterministic fixtures, not real user data.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions. GitMetrics is an independent open-source project and is not affiliated with GitHub or Discord.
-

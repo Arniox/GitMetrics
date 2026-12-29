@@ -117,7 +117,12 @@ test('PNG rendering valid PNG and embedded data configurable', async () => {
   );
   const info = await sharp(png).metadata();
   assert.equal(info.format, 'png');
-  assert.equal(info.width, 1024);
+  assert.equal(info.width, 2048);
+  for (const imageWidth of [1024, 1536, 3072] as const) {
+    const result = await render('Resolution', [], { imageWidth, sections: [] }, now);
+    assert.equal((await sharp(result).metadata()).width, imageWidth);
+  }
+  assert.throws(() => validate({ imageWidth: 999 as 1024 }), /image width/);
   const obj = embed(
     'Example',
     [sample(now)],

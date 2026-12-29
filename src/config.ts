@@ -19,6 +19,7 @@ export type Config = {
   metrics?: ('commits' | 'added' | 'deleted' | 'net' | 'files' | 'contributors' | 'churn')[];
   showCommitMessages?: boolean;
   discordDisplay?: 'embed' | 'image';
+  imageWidth?: 1024 | 1536 | 2048 | 3072;
   mode?: 'combined' | 'separate';
   heatmapWeeks?: number;
   periods?: (1 | 7 | 30)[];
@@ -39,6 +40,8 @@ export function validate(c: Config): Config {
       c.periods.some((x) => ![1, 7, 30].includes(x)))
   )
     throw Error('Invalid periods');
+  if (c.imageWidth !== undefined && ![1024, 1536, 2048, 3072].includes(c.imageWidth))
+    throw Error('Invalid image width');
   if (c.discordDisplay !== undefined && !['embed', 'image'].includes(c.discordDisplay))
     throw Error('Invalid Discord display mode');
   if (c.mode && !['combined', 'separate'].includes(c.mode)) throw Error('Invalid mode');
