@@ -343,3 +343,12 @@ test('connected GitHub prioritizes repository access and refreshes when returnin
   assert.ok([...$('repoSelect').options].some((option) => option.value === 'example/repo'));
   assert.equal(requests.filter((path) => path === '/api/repos').length, 2);
 });
+
+test('new and existing GitHub installations use separate connection routes', async (t) => {
+  const page = await pageFor(t, { oauth: true, github: false, discord: false, csrf: 'test' });
+  assert.equal(page.$('github').disabled, false);
+  assert.equal(page.$('githubExisting').disabled, false);
+  assert.equal(page.$('githubConnectStep').hidden, false);
+  page.$('github').click();
+  assert.ok(page.navigationErrors.some((error) => /navigation/.test(error)));
+});

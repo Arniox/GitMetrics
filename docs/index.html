@@ -55,9 +55,19 @@
             <div id="automatic" hidden>
               <div class="actions" id="githubConnectStep">
                 <p class="small">
-                  First sign in with GitHub. Next, choose which repositories GitMetrics may access.
+                  Connect GitHub, then choose which repositories GitMetrics may access on GitHub.
                 </p>
                 <button type="button" id="github" disabled>Connect GitHub</button>
+                <details>
+                  <summary>Already installed GitMetrics?</summary>
+                  <p class="small">
+                    If GitHub shows the app is already installed and does not return you here, use
+                    this to sign in.
+                  </p>
+                  <button type="button" class="secondary" id="githubExisting" disabled>
+                    Sign in to an existing installation
+                  </button>
+                </details>
               </div>
               <div id="repoStep" hidden>
                 <h3>Choose repository access</h3>

@@ -60,6 +60,42 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
     new Request(origin + path, { ...init, headers: { Cookie: cookie, ...init.headers } });
   const bad = await worker.fetch(req('/oauth/github/start?csrf=wrong'), env);
   assert.equal(bad.status, 400);
+  const installStart = await worker.fetch(req('/oauth/github/install?csrf=' + csrf), env);
+  assert.equal(installStart.status, 303);
+  const installUrl = new URL(installStart.headers.get('location')!);
+  assert.equal(installUrl.pathname, '/apps/fixture/installations/new');
+  const installState = installUrl.searchParams.get('state');
+  assert.ok(installState);
+  const rejected = await worker.fetch(req('/oauth/github/callback?state=wrong&code=fixture'), env);
+  assert.equal(rejected.status, 400);
+  const oldFetch = globalThis.fetch;
+  let exchanged = false;
+  globalThis.fetch = (async (input: RequestInfo | URL, options?: RequestInit) => {
+    if (String(input) === 'https://github.com/login/oauth/access_token') {
+      const body = new URLSearchParams(String(options?.body));
+      assert.equal(body.has('code_verifier'), false);
+      exchanged = true;
+      return Response.json({ access_token: 'test-token' });
+    }
+    if (String(input) === 'https://api.github.com/user') return Response.json({ id: 42 });
+    throw Error('Unexpected provider');
+  }) as typeof fetch;
+  try {
+    const callback = await worker.fetch(
+      req('/oauth/github/callback?state=' + installState + '&code=fixture'),
+      env,
+    );
+    assert.equal(callback.status, 303);
+    assert.equal(callback.headers.get('location'), '/');
+    assert.equal(exchanged, true);
+    const replay = await worker.fetch(
+      req('/oauth/github/callback?state=' + installState + '&code=fixture'),
+      env,
+    );
+    assert.equal(replay.status, 400);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
   const start = await worker.fetch(req('/oauth/github/start?csrf=' + csrf), env);
   assert.equal(start.status, 303);
   assert.equal(new URL(start.headers.get('location')!).hostname, 'github.com');

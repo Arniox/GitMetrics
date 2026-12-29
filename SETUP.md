@@ -46,7 +46,7 @@ Redirect URI: https://gitmetrics-setup.gitmetrics.workers.dev/oauth/github/callb
 
 Allow wildcard matching: OFF
 Expire user authorization tokens: ON
-Request user authorization during installation: OFF
+Request user authorization during installation: ON
 Enable Device Flow: OFF
 Setup URL: empty
 Redirect on update: OFF
@@ -227,8 +227,8 @@ Run the local tests first from the repository root: `npm ci --ignore-scripts`, `
 1. Create a disposable GitHub repository.
 2. Create a private Discord test channel.
 3. Open the production Worker URL.
-4. Click Connect GitHub and authorize account access.
-5. Install the GitHub App on the test repository only, refresh the repository list, select that repository, then select one or more branches.
+4. Click Connect GitHub. On GitHub, install and authorize the app for the test repository only.
+5. Return to the wizard and select the repository and one or more branches. If GitHub does not return after updating an existing installation, use the existing-installation sign-in fallback.
 6. Click Connect Discord and select the server and test channel in Discord’s native authorization dialog. Leave the optional message ID blank for this first installation.
 7. After both accounts and the repository/branches are connected, choose widgets, continue to appearance and refresh settings, then continue to installation. Verify the preview updates when changing commit-message visibility, heatmap length and timezone.
 8. Install the dashboard.
@@ -249,3 +249,4 @@ The official hosted setup is linked in docs/hosted.json. GitHub Pages opens that
 ## 15. Security and privacy
 
 Never commit client secrets, webhook URLs, private keys or OAuth tokens. Keep redirect URIs exact. Grant GitHub App access only to selected repositories. Review widgets before sharing private repository activity with Discord members. Cloudflare is only required for automatic setup; installed dashboards refresh independently through GitHub Actions. Monitor free-tier usage and GitHub Actions quotas.
+

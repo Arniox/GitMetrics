@@ -21,7 +21,12 @@ type Session = {
   github?: string;
   githubUser?: string;
   discord?: { url: string; guild: string; channel: string };
-  oauth?: { provider: 'github' | 'discord'; state: string; verifier: string };
+  oauth?: {
+    provider: 'github' | 'discord';
+    state: string;
+    verifier: string;
+    installFlow?: boolean;
+  };
   pending?: PendingInstall;
   busy?: boolean;
 };
@@ -218,14 +223,19 @@ async function repos(token: string) {
     .filter((r) => r.permissions?.admin)
     .map((r) => ({ id: r.id, name: r.full_name, private: r.private, branch: r.default_branch }));
 }
-async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
+async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord', installFlow = false) {
   if (s.data.busy) fail('Installation in progress');
   if (kind === 'discord' && !s.data.github) fail('Connect GitHub first');
   // Preserve the existing Discord channel until a replacement callback succeeds.
   const state = random(),
     verifier = random();
-  s.data.oauth = { provider: kind, state, verifier };
+  s.data.oauth = { provider: kind, state, verifier, ...(installFlow ? { installFlow: true } : {}) };
   await save(e, s);
+  if (installFlow) {
+    const install = new URL('https://github.com/apps/' + e.GITHUB_APP_SLUG + '/installations/new');
+    install.searchParams.set('state', state);
+    return redirect(install.toString());
+  }
   const gh = kind === 'github';
   const auth = new URL(
     gh ? 'https://github.com/login/oauth/authorize' : 'https://discord.com/oauth2/authorize',
@@ -264,7 +274,7 @@ async function oauthCallback(e: Env, s: Stored, u: URL, kind: 'github' | 'discor
       redirect_uri: origin(e) + '/oauth/' + kind + '/callback',
       grant_type: 'authorization_code',
     });
-  if (githubProvider) body.set('code_verifier', pending!.verifier);
+  if (githubProvider && !pending!.installFlow) body.set('code_verifier', pending!.verifier);
   const result = await response<{
     access_token?: string;
     webhook?: { url: string; guild_id: string; channel_id: string };
@@ -527,13 +537,14 @@ export default {
         );
       }
       if (!s) return fail('Session expired; reload setup');
-      const oauthRoute = /^\/oauth\/(github|discord)\/(start|callback)$/.exec(path);
+      const oauthRoute = /^\/oauth\/(github|discord)\/(start|install|callback)$/.exec(path);
       if (oauthRoute && r.method === 'GET') {
         await rate(e, r, 'oauth', 20);
         const kind = oauthRoute[1] as 'github' | 'discord';
-        if (oauthRoute[2] === 'start') {
+        if (oauthRoute[2] === 'install' && kind !== 'github') return fail('Not found', 404);
+        if (oauthRoute[2] === 'start' || oauthRoute[2] === 'install') {
           if (u.searchParams.get('csrf') !== s.data.csrf) return fail('Invalid session');
-          return await oauthStart(e, s, kind);
+          return await oauthStart(e, s, kind, oauthRoute[2] === 'install');
         }
         return await oauthCallback(e, s, u, kind);
       }

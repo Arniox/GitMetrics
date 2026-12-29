@@ -622,12 +622,22 @@ async function connect() {
       ' · Discord: ' +
       (session.discord ? 'channel selected' : 'not connected');
     $('github').disabled = false;
+    $('githubExisting').disabled = false;
     $('github').textContent = 'Connect GitHub';
-    $('githubReconnect').onclick = () => $('github').onclick();
+    $('githubReconnect').onclick = () => $('githubExisting').onclick();
+    $('githubExisting').onclick = () => {
+      saveDraft();
+      location.assign('/oauth/github/start?csrf=' + encodeURIComponent(session.csrf));
+    };
     for (const key of ['github', 'discord']) {
       $(key).onclick = () => {
         saveDraft();
-        location.assign('/oauth/' + key + '/start?csrf=' + encodeURIComponent(session.csrf));
+        location.assign(
+          '/oauth/' +
+            key +
+            (key === 'github' ? '/install?csrf=' : '/start?csrf=') +
+            encodeURIComponent(session.csrf),
+        );
       };
     }
     if (session.github) await loadRepos();
