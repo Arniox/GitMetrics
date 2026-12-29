@@ -289,3 +289,23 @@ test('later steps disappear if repository/branch readiness is lost, and retain d
   assert.equal(restored.$('installStep').hidden, true);
   assert.equal(restored.$('install').disabled, true);
 });
+
+test('startup watchdog displays a recovery path if the wizard script fails, but not after success', (t) => {
+  const startup = readFileSync(resolve(__dirname, '../docs/startup.js'), 'utf8');
+  for (const success of [false, true]) {
+    const dom = new JSDOM(html, { url: 'https://setup.example.test/', runScripts: 'outside-only' });
+    t.after(() => dom.window.close());
+    let timeout;
+    dom.window.setTimeout = (handler) => {
+      timeout = handler;
+      return 1;
+    };
+    dom.window.eval(startup);
+    if (success) dom.window.dispatchEvent(new dom.window.Event('gitmetrics-started'));
+    timeout();
+    assert.equal(dom.window.document.getElementById('startupFallback').hidden, success);
+    assert.equal(dom.window.document.getElementById('previewPanel').hidden, true);
+    if (!success)
+      assert.match(dom.window.document.getElementById('status').textContent, /could not start/);
+  }
+});

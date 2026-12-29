@@ -426,7 +426,7 @@ $('form').addEventListener('input', updatePreview);
 $('form').addEventListener('change', updatePreview);
 $('form').addEventListener('submit', (e) => e.preventDefault());
 async function request(path, options) {
-  const r = await fetch(path, options);
+  const r = await fetch(path, { ...options, signal: AbortSignal.timeout(12000) });
   const data = await r.json();
   if (!r.ok) throw Error(data.error || 'Request failed');
   return data;
@@ -740,4 +740,5 @@ $('download').onclick = () => {
   }
 };
 preview();
+window.dispatchEvent(new Event('gitmetrics-started'));
 connect();
