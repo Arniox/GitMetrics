@@ -1,8 +1,8 @@
-import { random, digest, encrypt, decrypt, seal } from './crypto';
-import { recordDashboard, installationTotals } from './public-stats';
-import { providerFetch, ProviderRequestError } from './provider';
 import { validate, type Config } from '../../src/config.js';
 import { workflow } from '../../src/workflow.js';
+import { decrypt, digest, encrypt, random, seal } from './crypto';
+import { providerFetch, ProviderRequestError } from './provider';
+import { installationTotals, recordDashboard } from './public-stats';
 
 type Env = {
   DB: D1Database;
@@ -213,8 +213,7 @@ async function repos(token: string) {
 async function oauthStart(e: Env, s: Stored, kind: 'github' | 'discord') {
   if (s.data.busy) fail('Installation in progress');
   if (kind === 'discord' && !s.data.github) fail('Connect GitHub first');
-  if (kind === 'discord' && s.data.discord)
-    delete s.data.discord;
+  if (kind === 'discord' && s.data.discord) delete s.data.discord;
   const state = random(),
     verifier = random();
   s.data.oauth = { provider: kind, state, verifier };
