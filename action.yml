@@ -1,7 +1,8 @@
-name: GitMetrics
-description: Rolling Git activity dashboards inside Discord
+name: GitMetrics for Discord
+author: Arniox
+description: Live GitHub activity dashboards in Discord with commit stats, heatmaps and PNG charts.
 branding:
-  icon: activity
+  icon: bar-chart-2
   color: green
 inputs:
   config:

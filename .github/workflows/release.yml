@@ -1,13 +1,11 @@
 name: Release
 on:
   push:
-    branches: [main]
     tags: ['v*.*.*']
 permissions:
   contents: write
 jobs:
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v0.3.0')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,17 +21,10 @@ jobs:
       - name: Create release
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists."
           else
-            if git ls-remote --exit-code origin refs/tags/v0.3.0 >/dev/null; then
-              echo "::error::Tag v0.3.0 already exists; refusing to create a release against it."
-              exit 1
-            else
-              result=$?
-              if [[ "$result" != 2 ]]; then exit "$result"; fi
-            fi
-            gh release create v0.3.0 --target "$GITHUB_SHA" --generate-notes
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
           fi
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,14 +1,36 @@
 # GitMetrics
 
-**One Discord message. A live development dashboard.** GitMetrics is a reusable GitHub Action that calculates repository activity directly from Git history and renders customizable PNG and native Discord embeds. No always-running Discord bot, database, paid API or AI service is needed for the dashboard itself.
+<img src="docs/icon.png" align="right" width="96" alt="GitMetrics logo" />
+
+**Your development. Always in view.**
+
+GitMetrics turns GitHub repository activity into a living Discord dashboard. Track commits, line changes and contribution trends in one automatically refreshed message, using a customizable PNG dashboard or a native Discord embed with the image.
+
+[![Open setup wizard](https://img.shields.io/badge/Setup%20wizard-Get%20started-00b894?style=for-the-badge&logo=discord&logoColor=white)](https://gitmetrics-setup.gitmetrics.workers.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![CI](https://github.com/Arniox/GitMetrics/actions/workflows/ci.yml/badge.svg)](https://github.com/Arniox/GitMetrics/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Arniox/GitMetrics)](https://github.com/Arniox/GitMetrics/releases/latest)
+
+Created and maintained by [@Arniox](https://github.com/Arniox). Open source under the MIT license.
 
 ![Example dashboard, dark theme](examples/dashboard-dark.png)
 
-[Light theme preview](examples/dashboard-light.png) · [Setup wizard](https://arniox.github.io/GitMetrics/) · [MIT license](LICENSE) · [Deployment and maintenance guide](SETUP.md) · [Terms of Service](https://arniox.github.io/GitMetrics/terms.html) · [Privacy Policy](https://arniox.github.io/GitMetrics/privacy.html)
+[Light theme preview](examples/dashboard-light.png) · [Setup wizard](https://gitmetrics-setup.gitmetrics.workers.dev/) · [Deployment and maintenance guide](SETUP.md) · [Terms of Service](https://gitmetrics-setup.gitmetrics.workers.dev/terms.html) · [Privacy Policy](https://gitmetrics-setup.gitmetrics.workers.dev/privacy.html)
+
+## Features
+
+- Rolling 24-hour, 7-day and 30-day commit, line-change and contributor statistics, with comparisons against previous periods.
+- Contribution heatmaps, daily activity charts and optional recent commit details.
+- Selectable widgets, light, dark and custom colour themes, timezones and PNG widths up to 3072 pixels.
+- Automatic refresh on pushes and schedules, with image-only or full Discord embed display.
+- Multiple dashboards per repository, configurable branch and author filters, and file exclusions.
+- Edit existing dashboards, move them to another Discord channel or replace a deleted message through the setup wizard.
+- Public and private repositories, with combined or separate multi-repository dashboards through manual configuration.
+- No always-running Discord bot or paid service required for the Action itself. GitHub Actions usage limits apply.
 
 ## Quick start
 
-1. Open the hosted setup wizard and connect GitHub. Authorize the app for selected repositories, then choose a repository and one or more branches.
+1. Open the [hosted setup wizard](https://gitmetrics-setup.gitmetrics.workers.dev/) and connect GitHub. Authorize the app for selected repositories, then choose a repository and one or more branches.
 2. Connect Discord and select a server and channel in Discord’s authorization dialog. Leave the optional message ID empty to create a dashboard. Customize the widgets, time windows, theme, filters and refresh rate, then install. Alternatively, use the manual workflow generator.
 3. The installation commits the workflow, which triggers a first run on push. GitHub Actions may queue or delay it; check the Actions tab if the placeholder remains. Pin the resulting Discord message if desired. Each run **edits that exact message**; it does not post a new message.
 
@@ -124,7 +146,7 @@ For separate mode use `message-ids: '{"Arniox/project-api":"123...","Arniox/proj
 
 The public [GitHub Pages wizard](https://arniox.github.io/GitMetrics/) opens the hosted setup service automatically. The hosted edition serves the wizard and its OAuth endpoints from a single Cloudflare Worker origin. For offline or multi-repository workflow generation, select manual setup or open the [manual wizard](https://arniox.github.io/GitMetrics/?manual=1). Live automatic installation is still undergoing end-to-end validation. The hosted wizard displays cumulative counts of successful hosted installations (distinct dashboard messages and repositories); it does not track active dashboards or manual installs.
 
-For automatic setup, click Connect GitHub and install and authorize the GitMetrics GitHub App for selected repositories in GitHub’s flow; then select a repository you administer and one or more branches. If an existing installation does not return to the wizard, use the existing-installation sign-in option. Connect Discord using its native server/channel picker, configure widgets and confirm installation. Leave the optional message ID empty to create one Discord placeholder. To reuse a message, enter its ID only if the connected webhook owns it; a newly authorized webhook usually cannot edit messages created by another webhook. GitMetrics verifies access before installation. To reuse an older dashboard with its original webhook, use manual setup. GitMetrics stores the webhook as an encrypted GitHub Actions secret and creates a workflow on the default branch. It refuses to intentionally overwrite existing installations. If setup fails partway through, inspect both providers before retrying.
+For automatic setup, click Connect GitHub and install and authorize the GitMetrics GitHub App for selected repositories in GitHub’s flow; then select a repository you administer and one or more branches. If an existing installation does not return to the wizard, use the existing-installation sign-in option. Connect Discord using its native server/channel picker, configure widgets and confirm installation. Leave the optional message ID empty to create one Discord placeholder. To reuse a message, enter its ID only if the connected webhook owns it; a newly authorized webhook usually cannot edit messages created by another webhook. GitMetrics verifies access before installation. To reuse an older dashboard with its original webhook, use manual setup. GitMetrics stores the webhook as an encrypted GitHub Actions secret and creates a workflow on the default branch. Existing GitMetrics-generated dashboards can be edited through the wizard. It refuses to overwrite workflows it cannot safely parse. If setup fails partway through, inspect both providers before retrying.
 
 Each automatic dashboard tracks **one repository**. You can create several independent dashboards for that repository, including in different Discord channels. A single dashboard combining multiple repositories is supported through the manual workflow generator. No OAuth user token or Cloudflare service is required by the installed workflow: the Action uses its own repository token and Discord webhook secret.
 
