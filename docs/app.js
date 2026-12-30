@@ -124,9 +124,12 @@ let movingDashboard = false;
 let moveDiscordReady = false;
 let dashboardCheck = 0;
 let dashboardReady = false;
+let dashboardLoading = false;
+let branchesLoading = false;
 const automaticMode = () => !!session?.oauth && !manualMode;
 const selectedBranches = () => checked('branchOptions');
-const repoReady = () => !!$('repoSelect').value && branchesLoaded && selectedBranches().length > 0;
+const repoReady = () =>
+  !repoLoadInProgress && !!$('repoSelect').value && branchesLoaded && selectedBranches().length > 0;
 const setupConnected = () =>
   setupReady &&
   (manualMode ||
@@ -138,6 +141,18 @@ const setupConnected = () =>
         (!existingDashboard && session?.discord))));
 function updateSteps() {
   const automatic = automaticMode();
+  $('startupSkeleton').hidden = setupReady;
+  $('repoSkeleton').hidden = !repoLoadInProgress;
+  $('dashboardSkeleton').hidden = !dashboardLoading;
+  $('branchSkeleton').hidden = !branchesLoading;
+  $('installSkeleton').hidden = !installing;
+  $('repoStep').setAttribute('aria-busy', String(repoLoadInProgress || dashboardLoading));
+  $('branchStep').setAttribute('aria-busy', String(branchesLoading));
+  $('dashboardSelect').disabled = dashboardLoading || installing || installationComplete;
+  $('branchFilter').disabled =
+    branchesLoading || dashboardLoading || installing || installationComplete;
+  $('moveDashboard').disabled = installing || installationComplete;
+  $('installStep').setAttribute('aria-busy', String(installing));
   $('automatic').hidden = !automatic;
   $('manualFields').hidden = !manualMode || !setupReady;
   $('manualNotice').hidden = !manualMode || !setupReady;
@@ -150,7 +165,7 @@ function updateSteps() {
   $('githubConnectStep').hidden = !!session?.github;
   $('githubAccountOptions').hidden = !session?.github;
   $('repoStep').hidden = !automatic || !session?.github;
-  $('branchStep').hidden = !automatic || !$('repoSelect').value;
+  $('branchStep').hidden = !automatic || !$('repoSelect').value || !dashboardReady;
   $('dashboardStatus').hidden = !automatic || !$('repoSelect').value;
   $('discordStep').hidden =
     !automatic || !repoReady() || !dashboardReady || (!!existingDashboard && !movingDashboard);
@@ -164,7 +179,8 @@ function updateSteps() {
     $('moveOptions').hidden || !!existingDashboard?.destinationKnown || $('replaceMissing').checked;
   $('install').textContent = existingDashboard ? 'Save dashboard changes' : 'Install automatically';
   $('messageStep').hidden = !automatic || !repoReady() || !session?.discord || !!existingDashboard;
-  $('discord').disabled = !automatic || !session?.github || !repoReady();
+  $('discord').disabled =
+    !automatic || !session?.github || !repoReady() || installing || installationComplete;
   $('discord').textContent = session?.discord
     ? 'Reconnect Discord and choose channel'
     : 'Connect Discord and choose channel';
@@ -471,7 +487,19 @@ $('form').addEventListener('input', updatePreview);
 $('form').addEventListener('change', updatePreview);
 $('form').addEventListener('submit', (e) => e.preventDefault());
 async function request(path, options) {
-  const r = await fetch(path, { ...options, signal: AbortSignal.timeout(12000) });
+  const mutating = options?.method === 'POST';
+  let r;
+  try {
+    r = await fetch(path, { ...options, signal: AbortSignal.timeout(mutating ? 120000 : 30000) });
+  } catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError')
+      throw Error(
+        mutating
+          ? 'The request timed out. Check GitHub Actions and Discord before retrying; the operation may still have completed.'
+          : 'The service took too long to respond. Please retry.',
+      );
+    throw error;
+  }
   const data = await r.json();
   if (!r.ok) throw Error(data.error || 'Request failed');
   return data;
@@ -479,6 +507,7 @@ async function request(path, options) {
 async function loadBranches(repo, previous = null) {
   const requestId = ++branchRequest;
   branchesLoaded = false;
+  branchesLoading = !!repo;
   $('branchOptions').replaceChildren();
   $('branchFilter').value = '';
   $('branchHint').textContent = repo ? 'Loading branches…' : 'Choose a repository first.';
@@ -505,6 +534,7 @@ async function loadBranches(repo, previous = null) {
     if (requestId !== branchRequest) return;
     $('branchHint').textContent = 'Could not load branches: ' + error.message;
   }
+  branchesLoading = false;
   preview();
   saveDraft();
 }
@@ -630,6 +660,11 @@ async function loadSelectedRepo(repo, previous = null) {
   const requestId = ++dashboardCheck;
   existingDashboard = null;
   dashboardReady = false;
+  dashboardLoading = !!repo;
+  ++branchRequest;
+  branchesLoaded = false;
+  branchesLoading = false;
+  $('branchOptions').replaceChildren();
   $('dashboardPicker').hidden = true;
   $('dashboardStatus').textContent = repo ? 'Checking dashboards…' : '';
   preview();
@@ -680,11 +715,13 @@ async function loadSelectedRepo(repo, previous = null) {
       $('dashboardStatus').textContent = 'Connect Discord to create a new dashboard.';
     }
     dashboardReady = true;
+    dashboardLoading = false;
     await loadBranches(repo, previous);
   } catch (error) {
     if (requestId !== dashboardCheck) return;
     $('dashboardStatus').textContent = 'Cannot load dashboards: ' + error.message;
     dashboardReady = false;
+    dashboardLoading = false;
     await loadBranches('');
   }
   preview();
@@ -711,8 +748,10 @@ async function loadRepos() {
   repoLoadInProgress = true;
   $('repoSelect').disabled = true;
   $('repoTrigger').disabled = true;
+  $('refreshRepos').disabled = true;
   closeRepoPopup();
   $('repoHint').textContent = 'Loading authorized repositories…';
+  preview();
   try {
     accessibleRepos = (await request('/api/repos'))
       .slice()
@@ -737,6 +776,7 @@ async function loadRepos() {
     $('repoAccessOptions').open = true;
   } finally {
     repoLoadInProgress = false;
+    $('refreshRepos').disabled = false;
   }
   preview();
 }
@@ -814,6 +854,7 @@ async function findHostedTarget() {
   return null;
 }
 async function loadPublicStats() {
+  $('statsSkeleton').hidden = !$('publicStats').hidden;
   try {
     const data = await request('/api/public-stats');
     if (
@@ -829,6 +870,8 @@ async function loadPublicStats() {
     $('publicStats').hidden = false;
   } catch {
     // Never display fabricated numbers if the metrics endpoint is unavailable.
+  } finally {
+    $('statsSkeleton').hidden = true;
   }
 }
 async function connect() {
@@ -906,6 +949,8 @@ async function connect() {
         );
       };
     }
+    setupReady = true;
+    preview();
     if (session.github) await loadRepos();
   } catch (e) {
     $('status').textContent = session?.oauth
@@ -960,7 +1005,9 @@ $('install').onclick = async () => {
     if (!confirm(prompt)) return;
     installing = true;
     preview();
-    $('result').textContent = existingDashboard ? 'Saving dashboard…' : 'Installing…';
+    $('result').textContent = existingDashboard
+      ? 'Saving dashboard changes to GitHub…'
+      : 'Creating your Discord message and GitHub workflow…';
     const editing = existingDashboard;
     const r = await request(editing ? '/api/dashboard' : '/api/install', {
       method: 'POST',

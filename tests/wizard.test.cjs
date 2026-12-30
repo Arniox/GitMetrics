@@ -30,6 +30,7 @@ async function pageFor(t, status = { oauth: false }, draft = null, fallback = fa
   window.fetch = async (url, requestOptions) => {
     const path = new URL(url, window.location.href).pathname;
     requests.push(path);
+    if (options.waitFor) await options.waitFor(path, requestOptions);
     if (path.endsWith('/hosted.json'))
       return { ok: true, json: async () => ({ url: options.hosted || '' }) };
     const payload = {
@@ -656,4 +657,76 @@ test('moving a dashboard restores selected dashboard and requires selecting Disc
   assert.equal(back.posts[0].replaceMissing, false);
   assert.equal(back.posts[0].currentMessageLink, link);
   assert.equal(back.posts[0].dashboardId, '0123456789abcdef');
+});
+
+test('loading skeletons follow asynchronous operations and clear on success or failure', async (t) => {
+  const gates = new Map();
+  for (const path of [
+    '/api/status',
+    '/api/repos',
+    '/api/dashboards',
+    '/api/branches',
+    '/api/install',
+  ]) {
+    let release;
+    const promise = new Promise((resolve) => {
+      release = resolve;
+    });
+    gates.set(path, { promise, release });
+  }
+  const page = await pageFor(
+    t,
+    { oauth: true, github: true, discord: true, csrf: 'test' },
+    null,
+    false,
+    { waitFor: (path) => gates.get(path)?.promise },
+  );
+  assert.equal(page.$('startupSkeleton').hidden, false);
+  gates.get('/api/status').release();
+  await tick();
+  assert.equal(page.$('startupSkeleton').hidden, true);
+  assert.equal(page.$('repoSkeleton').hidden, false);
+  assert.equal(page.$('repoTrigger').disabled, true);
+  gates.get('/api/repos').release();
+  await tick();
+  await tick();
+  assert.equal(page.$('repoSkeleton').hidden, true);
+  page.input(page.$('repoSelect'), 'example/repo');
+  await tick();
+  assert.equal(page.$('dashboardSkeleton').hidden, false);
+  assert.equal(page.$('previewPanel').hidden, true);
+  gates.get('/api/dashboards').release();
+  await tick();
+  assert.equal(page.$('dashboardSkeleton').hidden, true);
+  assert.equal(page.$('branchSkeleton').hidden, false);
+  assert.equal(page.$('branchFilter').disabled, true);
+  gates.get('/api/branches').release();
+  await tick();
+  assert.equal(page.$('branchSkeleton').hidden, true);
+  assert.equal(page.$('branchFilter').disabled, false);
+  page.$('continueAppearance').click();
+  page.$('continueInstall').click();
+  const pending = page.$('install').onclick();
+  await tick();
+  assert.equal(page.$('installSkeleton').hidden, false);
+  assert.equal(page.$('install').disabled, true);
+  gates.get('/api/install').release();
+  await pending;
+  assert.equal(page.$('installSkeleton').hidden, true);
+  assert.match(page.$('result').textContent, /Installed/);
+  const failed = await pageFor(
+    t,
+    { oauth: true, github: true, discord: false, csrf: 'test' },
+    null,
+    false,
+    {
+      waitFor: (path) => {
+        if (path === '/api/dashboards') throw Error('offline');
+      },
+    },
+  );
+  failed.input(failed.$('repoSelect'), 'example/repo');
+  await tick();
+  assert.equal(failed.$('dashboardSkeleton').hidden, true);
+  assert.match(failed.$('dashboardStatus').textContent, /offline/);
 });

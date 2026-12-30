@@ -7,6 +7,8 @@
     const status = document.getElementById('status');
     const notice = document.getElementById('startupFallback');
     const panel = document.getElementById('previewPanel');
+    const skeleton = document.getElementById('startupSkeleton');
+    if (skeleton) skeleton.hidden = true;
     if (status) status.textContent = 'The setup wizard could not start.';
     if (notice) notice.hidden = false;
     if (panel) panel.hidden = true;

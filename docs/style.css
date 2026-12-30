@@ -29,9 +29,16 @@ header {
   font-weight: 750;
   color: #fff;
 }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
 .logo {
-  color: #52d6a0;
-  margin-right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: block;
 }
 main {
   max-width: 1260px;
@@ -556,4 +563,51 @@ button.repo-option[aria-selected='true'] {
   font-size: 11px;
   font-weight: 700;
   padding: 6px 10px;
+}
+
+/* Loading placeholders stay local to the operation that is running. */
+.skeleton-group {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.skeleton-line,
+.skeleton-control {
+  display: block;
+  border-radius: 7px;
+  background: linear-gradient(100deg, #253140 20%, #35465a 50%, #253140 80%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+}
+.skeleton-line {
+  width: 85%;
+  height: 13px;
+}
+.skeleton-line.short {
+  width: 55%;
+}
+.skeleton-control {
+  width: 100%;
+  height: 42px;
+}
+#statsSkeleton {
+  grid-template-columns: 1fr 1fr;
+}
+#statsSkeleton .skeleton-line {
+  width: 70%;
+  margin: 5px 0;
+}
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line,
+  .skeleton-control {
+    animation: none;
+  }
 }

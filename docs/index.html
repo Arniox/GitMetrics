@@ -3,17 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>GitMetrics — Dashboard setup</title>
+    <title>GitMetrics — Live GitHub dashboards for Discord</title>
+    <meta
+      name="description"
+      content="Create customizable, automatically updating GitHub repository activity dashboards in Discord with GitMetrics."
+    />
+    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="icon.png" sizes="192x192" />
     <link rel="stylesheet" href="style.css" />
     <script src="startup.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <header>
-      <a class="brand" href="./"><span class="logo">▥</span> GitMetrics</a
+      <a class="brand" href="./"
+        ><img class="logo" src="icon.png" width="32" height="32" alt="" /> GitMetrics</a
       ><a href="https://github.com/Arniox/GitMetrics">GitHub ↗</a>
     </header>
     <main>
+      <div id="statsSkeleton" class="public-stats skeleton-group" hidden aria-hidden="true">
+        <span class="skeleton-line"></span><span class="skeleton-line"></span>
+      </div>
       <div
         id="publicStats"
         class="public-stats"
@@ -39,6 +49,10 @@
               <h2>Connect your accounts</h2>
             </div>
             <p id="status" role="status">Checking setup service…</p>
+            <div id="startupSkeleton" class="skeleton-group" aria-hidden="true">
+              <span class="skeleton-line short"></span><span class="skeleton-control"></span
+              ><span class="skeleton-line"></span>
+            </div>
             <p id="startupFallback" hidden>
               Setup could not start. <a href="./">Reload the page</a> or
               <a href="https://github.com/Arniox/GitMetrics#manual-installation"
@@ -112,6 +126,9 @@
                   </select>
                 </div>
                 <p class="small" id="repoHint" role="status">Loading repositories…</p>
+                <div id="repoSkeleton" class="skeleton-group" hidden aria-hidden="true">
+                  <span class="skeleton-line"></span><span class="skeleton-line short"></span>
+                </div>
                 <details id="repoAccessOptions" hidden>
                   <summary>Manage repository access</summary>
                   <p class="small" id="repoAccessHelp">
@@ -132,6 +149,9 @@
                     </button>
                   </div>
                 </details>
+                <div id="dashboardSkeleton" class="skeleton-group" hidden aria-hidden="true">
+                  <span class="skeleton-line short"></span><span class="skeleton-control"></span>
+                </div>
                 <div id="dashboardPicker" hidden>
                   <label>Dashboard<select id="dashboardSelect"></select></label>
                   <p class="small">Choose an existing dashboard to edit, or create another one.</p>
@@ -167,6 +187,10 @@
                       placeholder="Search branches"
                   /></label>
                   <div class="branch-list checks" id="branchOptions"></div>
+                  <div id="branchSkeleton" class="skeleton-group" hidden aria-hidden="true">
+                    <span class="skeleton-line"></span><span class="skeleton-line short"></span
+                    ><span class="skeleton-line"></span>
+                  </div>
                 </div>
                 <div id="discordStep" hidden>
                   <h3>Discord destination</h3>
@@ -191,7 +215,10 @@
                   </div>
                 </div>
               </div>
-              <p class="small">Automatic installation supports one repository.</p>
+              <p class="small">
+                Each dashboard tracks one repository. Create additional dashboards for other
+                channels.
+              </p>
               <details id="githubAccountOptions" hidden>
                 <summary>GitHub account options</summary>
                 <p class="small">
@@ -335,6 +362,9 @@
               <button type="button" class="secondary" id="copy">Copy configuration</button>
             </div>
             <p id="result" role="status"></p>
+            <div id="installSkeleton" class="skeleton-group" hidden aria-hidden="true">
+              <span class="skeleton-line"></span><span class="skeleton-line short"></span>
+            </div>
             <details id="manualInstructions" hidden>
               <summary>Manual installation / multiple repositories</summary>
               <ol>
