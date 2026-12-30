@@ -730,3 +730,29 @@ test('loading skeletons follow asynchronous operations and clear on success or f
   assert.equal(failed.$('dashboardSkeleton').hidden, true);
   assert.match(failed.$('dashboardStatus').textContent, /offline/);
 });
+
+test('manual workflow download pins the published GitMetrics release', async (t) => {
+  const page = await pageFor(t);
+  const { window, $, input } = page;
+  $('manualMode').click();
+  input($('repos'), 'example/repo');
+  input($('ids'), '123456789012345678');
+  window.TextEncoder = TextEncoder;
+  let downloaded;
+  window.URL.createObjectURL = (blob) => {
+    downloaded = blob;
+    return 'blob:gitmetrics-test';
+  };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = () => {};
+  $('download').click();
+  assert.equal($('result').textContent, 'Workflow downloaded.');
+  assert.ok(downloaded);
+  const yaml = await new Promise((resolve, reject) => {
+    const reader = new window.FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(downloaded);
+  });
+  assert.match(yaml, /Arniox\/GitMetrics@v0\.3\.1/);
+});

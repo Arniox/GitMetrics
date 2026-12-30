@@ -75,7 +75,7 @@ jobs:
   dashboard:
     runs-on: ubuntu-latest
     steps:
-      - uses: Arniox/GitMetrics@v0.3.0
+      - uses: Arniox/GitMetrics@v0.3.1
         with:
           webhook: ${{ secrets.GITMETRICS_WEBHOOK }}
           message-ids: '{"combined":"123456789012345678"}'

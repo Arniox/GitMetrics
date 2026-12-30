@@ -245,7 +245,7 @@ test('real Worker routes start OAuth and enforce CSRF on installation', async (t
   const decodedWorkflow = Buffer.from(written.content, 'base64').toString('utf8');
   assert.match(decodedWorkflow, /123456789012345678/);
   assert.match(decodedWorkflow, /secrets.GITMETRICS_WEBHOOK/);
-  assert.match(decodedWorkflow, /Arniox\/GitMetrics@v0.3.0/);
+  assert.match(decodedWorkflow, /Arniox\/GitMetrics@v0.3.1/);
   const moveBlob = await encrypt(env.SESSION_KEY, sessionId, {
     csrf,
     github: 'fixture-token',
@@ -472,7 +472,7 @@ test('two installations in one repository use independent workflows and secrets'
   assert.notEqual(secrets[0], secrets[1]);
   for (const item of workflows) {
     const contents = Buffer.from(item.body.content, 'base64').toString('utf8');
-    assert.match(contents, /GitMetrics@v0.3.0/);
+    assert.match(contents, /GitMetrics@v0.3.1/);
     assert.match(contents, /secrets.GITMETRICS_WEBHOOK_[A-F0-9]{16}/);
   }
 });

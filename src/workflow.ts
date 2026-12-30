@@ -3,7 +3,7 @@ export function workflow(
   config: Config,
   ids: Record<string, string>,
   minutes: number,
-  ref = 'v0.3.0',
+  ref = 'v0.3.1',
   dashboardId = '',
   secretName = 'GITMETRICS_WEBHOOK',
 ) {

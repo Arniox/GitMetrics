@@ -461,7 +461,7 @@ async function install(e: Env, s: Stored, r: Request) {
           body: JSON.stringify({
             message: 'Install GitMetrics dashboard',
             content: Buffer.from(
-              workflow(c, { combined: msg.id }, b.minutes, 'v0.3.0', dashboardId, secretName),
+              workflow(c, { combined: msg.id }, b.minutes, 'v0.3.1', dashboardId, secretName),
             ).toString('base64'),
             branch: repo.branch,
           }),
@@ -823,7 +823,7 @@ export default {
             config,
             ids,
             requested.minutes,
-            'v0.3.0',
+            'v0.3.1',
             requested.dashboardId ?? '',
             secretName,
           );

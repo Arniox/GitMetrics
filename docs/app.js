@@ -1086,7 +1086,7 @@ $('download').onclick = () => {
       '  dashboard:',
       '    runs-on: ubuntu-latest',
       '    steps:',
-      '      - uses: Arniox/GitMetrics@v0.3.0',
+      '      - uses: Arniox/GitMetrics@v0.3.1',
       '        with:',
       '          config-base64: ' +
         q(btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(c))))),
